@@ -7,6 +7,7 @@
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="/look.css">
 <title>Handy-Deck</title>
 <style>
 	* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -16,18 +17,8 @@
 		touch-action: none; user-select: none; -webkit-user-select: none;
 		overscroll-behavior: none;
 	}
-	#deck {
-		position: fixed; inset: 0; display: grid; place-content: center;
-		padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-	}
-	.key {
-		position: relative; border-radius: 14%; background: #141414;
-		overflow: hidden; transition: transform 60ms ease, filter 60ms ease;
-		box-shadow: 0 0 0 1px #262626 inset;
-	}
-	.key img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
-	.key.down { transform: scale(0.92); filter: brightness(0.7); }
-	#dim { position: fixed; inset: 0; background: #000; pointer-events: none; opacity: 0; }
+	#stage { position: fixed; inset: 0; }
+	#bright { position: fixed; inset: 0; background: #000; pointer-events: none; opacity: 0; }
 	#status {
 		position: fixed; top: 6px; right: 8px; font-size: 12px; padding: 3px 8px;
 		border-radius: 10px; background: #400; color: #fbb; pointer-events: none;
@@ -36,38 +27,42 @@
 	#status.show { opacity: 1; }
 	#fs {
 		position: fixed; bottom: 6px; right: 8px; width: 30px; height: 30px; border-radius: 8px;
-		border: 1px solid #333; background: #111; color: #888; font-size: 16px; line-height: 28px;
-		text-align: center; opacity: 0.6;
+		border: 1px solid rgba(255,255,255,.15); background: rgba(0,0,0,.35); color: rgba(255,255,255,.6);
+		font-size: 16px; line-height: 28px; text-align: center;
 	}
 </style>
 </head>
 <body>
-<div id="deck"></div>
-<div id="dim"></div>
+<div id="stage" class="hd-stage">
+	<div class="hd-bg"></div>
+	<div class="hd-shade"></div>
+	<div id="deck" class="hd-grid"></div>
+</div>
+<div id="bright"></div>
 <div id="status">Verbinde …</div>
 <div id="fs" title="Vollbild">⛶</div>
+<script src="/look.js"></script>
 <script>
 (() => {
 	const params = new URLSearchParams(location.search);
 	const token = params.get("t") || "";
+	const stage = document.getElementById("stage");
 	const deck = document.getElementById("deck");
-	const dim = document.getElementById("dim");
+	const bright = document.getElementById("bright");
 	const status = document.getElementById("status");
-	const GAP = 0.08; // Abstand relativ zur Tastengröße
+	const bgUrl = `/bg?t=${encodeURIComponent(token)}`;
 
-	let rows = 0, columns = 0, keys = [], ws = null, wakeLock = null;
+	let rows = 0, columns = 0, keys = [], ws = null, wakeLock = null, look = null;
 
 	function layout() {
-		if (!rows || !columns) return;
-		const w = window.innerWidth, h = window.innerHeight;
-		const size = Math.floor(Math.min(
-			w / (columns + (columns + 1) * GAP),
-			h / (rows + (rows + 1) * GAP)
-		));
-		const gap = Math.floor(size * GAP);
-		deck.style.gridTemplateColumns = `repeat(${columns}, ${size}px)`;
-		deck.style.gridTemplateRows = `repeat(${rows}, ${size}px)`;
-		deck.style.gap = `${gap}px`;
+		const r = deck.getBoundingClientRect();
+		HDLook.layout(deck, rows, columns, r.width || innerWidth, r.height || innerHeight, look);
+	}
+
+	function setLook(l) {
+		look = l;
+		HDLook.apply(stage, look, bgUrl);
+		layout();
 	}
 
 	function build(r, c) {
@@ -77,7 +72,7 @@
 		keys = [];
 		for (let i = 0; i < rows * columns; i++) {
 			const el = document.createElement("div");
-			el.className = "key";
+			el.className = "hd-key";
 			const img = document.createElement("img");
 			img.alt = "";
 			img.hidden = true;
@@ -94,6 +89,7 @@
 		if (!k) return;
 		if (src) { k.img.src = src; k.img.hidden = false; }
 		else { k.img.removeAttribute("src"); k.img.hidden = true; }
+		k.el.classList.toggle("filled", !!src);
 	}
 
 	function send(obj) {
@@ -131,6 +127,8 @@
 		else status.classList.remove("show");
 	}
 
+	const setBright = (v) => { bright.style.opacity = String((100 - v) / 100 * 0.85); };
+
 	let retry = 500, retryTimer = null, revoked = false;
 	function connect() {
 		clearTimeout(retryTimer);
@@ -144,18 +142,22 @@
 			try { m = JSON.parse(ev.data); } catch { return; }
 			if (m.t === "state") {
 				document.title = m.name;
+				if (m.look) look = m.look;
 				build(m.rows, m.columns);
+				if (look) setLook(look);
 				m.images.forEach((src, i) => setImage(i, src));
-				dim.style.opacity = String((100 - m.bright) / 100 * 0.85);
+				setBright(m.bright);
 			} else if (m.t === "img") {
 				setImage(m.p, m.i);
 			} else if (m.t === "clear") {
 				keys.forEach((_, i) => setImage(i, null));
+			} else if (m.t === "look") {
+				setLook(m.look);
 			} else if (m.t === "revoked") {
 				revoked = true;
 				showStatus("Zugangscode wurde geändert – bitte den neuen QR-Code scannen.");
 			} else if (m.t === "bright") {
-				dim.style.opacity = String((100 - m.v) / 100 * 0.85);
+				setBright(m.v);
 			}
 		};
 		ws.onclose = () => {

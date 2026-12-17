@@ -44,6 +44,43 @@ function newToken() {
 	return crypto.randomBytes(6).toString("hex");
 }
 
+// ---------- Aussehen auf dem Handy ----------
+const BG_PATH = path.join(CONFIG_DIR, "background.jpg");
+const APPEARANCE_DEFAULTS = {
+	bg: "gradient", // color | gradient | image
+	color1: "#0b0b0f",
+	color2: "#1d2333",
+	angle: 135,
+	image: 0, // Zeitstempel des Hintergrundbilds (0 = keins)
+	dim: 35, // Abdunkeln in %
+	blur: 0, // Unschärfe in px
+	radius: 16, // Ecken in % der Tastengröße
+	gap: 10, // Abstand in % der Tastengröße
+	empty: "glass", // dark | glass | hidden
+	shadow: true,
+};
+
+function cleanAppearance(a = {}, base = APPEARANCE_DEFAULTS) {
+	const hex = (v, d) => (typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : d);
+	const pick = (v, list, d) => (list.includes(v) ? v : d);
+	const out = {
+		bg: pick(a.bg, ["color", "gradient", "image"], base.bg),
+		color1: hex(a.color1, base.color1),
+		color2: hex(a.color2, base.color2),
+		angle: clamp(a.angle, 0, 360, base.angle),
+		image: Number.isFinite(a.image) && a.image >= 0 ? a.image : base.image,
+		dim: clamp(a.dim, 0, 90, base.dim),
+		blur: clamp(a.blur, 0, 30, base.blur),
+		radius: clamp(a.radius, 0, 50, base.radius),
+		gap: clamp(a.gap, 0, 40, base.gap),
+		empty: pick(a.empty, ["dark", "glass", "hidden"], base.empty),
+		shadow: typeof a.shadow === "boolean" ? a.shadow : base.shadow,
+	};
+	if (out.image && !fs.existsSync(BG_PATH)) out.image = 0;
+	if (out.bg === "image" && !out.image) out.bg = base.bg === "image" ? "gradient" : base.bg;
+	return out;
+}
+
 function readJson(file) {
 	try {
 		return JSON.parse(fs.readFileSync(file, "utf8"));
@@ -61,6 +98,7 @@ function loadConfig() {
 	cfg.rows = clamp(cfg.rows, 1, MAX_SIZE, 4);
 	cfg.columns = clamp(cfg.columns, 1, MAX_SIZE, 6);
 	cfg.port = clamp(cfg.port, 1024, 65535, 8765);
+	cfg.appearance = cleanAppearance(cfg.appearance);
 	if (typeof cfg.token !== "string" || !/^[A-Za-z0-9]{6,64}$/.test(cfg.token)) cfg.token = newToken();
 	if (!saved) saveConfig(cfg);
 	return cfg;
@@ -260,6 +298,44 @@ function applySettings({ rows, columns, name }) {
 	sendToOpenDeck({ event: "rerenderImages", payload: deviceId });
 }
 
+function applyAppearance(changes) {
+	config.appearance = cleanAppearance({ ...config.appearance, ...changes }, config.appearance);
+	saveConfig(config);
+	broadcast({ t: "look", look: config.appearance });
+}
+
+function isJpeg(buf) {
+	return buf.length > 4 && buf[0] === 0xff && buf[1] === 0xd8 && buf[buf.length - 2] === 0xff && buf[buf.length - 1] === 0xd9;
+}
+
+function saveBackground(buf) {
+	if (!isJpeg(buf)) throw new Error("Kein JPEG");
+	fs.mkdirSync(CONFIG_DIR, { recursive: true });
+	const tmp = BG_PATH + ".tmp";
+	fs.writeFileSync(tmp, buf, { mode: 0o600 });
+	fs.renameSync(tmp, BG_PATH);
+	applyAppearance({ bg: "image", image: Date.now() });
+}
+
+function removeBackground() {
+	try {
+		fs.unlinkSync(BG_PATH);
+	} catch {}
+	const bg = config.appearance.bg === "image" ? "gradient" : config.appearance.bg;
+	config.appearance = cleanAppearance({ ...config.appearance, image: 0, bg }, config.appearance);
+	saveConfig(config);
+	broadcast({ t: "look", look: config.appearance });
+}
+
+function sendBackground(res) {
+	if (!config.appearance.image || !fs.existsSync(BG_PATH)) {
+		res.writeHead(404);
+		return res.end();
+	}
+	res.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=31536000, immutable" });
+	fs.createReadStream(BG_PATH).pipe(res);
+}
+
 function regenerateToken() {
 	config.token = newToken();
 	saveConfig(config);
@@ -303,7 +379,7 @@ function broadcast(obj) {
 }
 
 function fullState() {
-	return { t: "state", name: config.name, rows: config.rows, columns: config.columns, images, bright: brightness };
+	return { t: "state", name: config.name, rows: config.rows, columns: config.columns, images, bright: brightness, look: config.appearance };
 }
 
 const pressedBySocket = new Map();
@@ -415,6 +491,22 @@ function sendJson(res, status, obj) {
 	res.end(JSON.stringify(obj));
 }
 
+function readBuffer(req, limit) {
+	return new Promise((resolve, reject) => {
+		let size = 0;
+		const chunks = [];
+		req.on("data", (c) => {
+			size += c.length;
+			if (size > limit) {
+				reject(new Error("zu groß"));
+				req.destroy();
+			} else chunks.push(c);
+		});
+		req.on("end", () => resolve(Buffer.concat(chunks)));
+		req.on("error", reject);
+	});
+}
+
 function readBody(req, limit = 10_000) {
 	return new Promise((resolve, reject) => {
 		let size = 0;
@@ -440,6 +532,7 @@ function settingsState() {
 		max: MAX_SIZE,
 		port: config.port,
 		phones: phones.size,
+		look: config.appearance,
 		links: links.map((l) => ({ url: l, svg: qrSvg(l) })),
 	};
 }
@@ -471,6 +564,18 @@ const server = http.createServer(async (req, res) => {
 			})
 		);
 	}
+	if (url.pathname === "/look.css" || url.pathname === "/look.js") {
+		const type = url.pathname.endsWith(".css") ? "text/css" : "text/javascript";
+		res.writeHead(200, { "Content-Type": `${type}; charset=utf-8`, "Cache-Control": "no-cache" });
+		return fs.createReadStream(path.join(__dirname, "web", url.pathname.slice(1))).pipe(res);
+	}
+	if (url.pathname === "/bg") {
+		if (!tokenOk(url)) {
+			res.writeHead(403);
+			return res.end();
+		}
+		return sendBackground(res);
+	}
 	if (url.pathname === "/icon.png") {
 		res.writeHead(200, { "Content-Type": "image/png" });
 		return fs.createReadStream(path.join(__dirname, "icons", "plugin@2x.png")).pipe(res);
@@ -482,6 +587,7 @@ const server = http.createServer(async (req, res) => {
 			res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
 			return res.end("Die Einstellungen sind nur am PC selbst unter http://localhost erreichbar.");
 		}
+		if (url.pathname === "/api/bg" && req.method === "GET") return sendBackground(res); // Vorschau, nur lesend
 		if (url.pathname === "/qr") {
 			res.writeHead(302, { Location: "/settings" });
 			return res.end();
@@ -505,6 +611,26 @@ const server = http.createServer(async (req, res) => {
 			} catch (e) {
 				return sendJson(res, 400, { error: "Ungültige Eingabe." });
 			}
+		}
+		if (url.pathname === "/api/appearance" && req.method === "POST") {
+			try {
+				applyAppearance(JSON.parse(await readBody(req)));
+				return sendJson(res, 200, settingsState());
+			} catch {
+				return sendJson(res, 400, { error: "Ungültige Eingabe." });
+			}
+		}
+		if (url.pathname === "/api/background" && req.method === "POST") {
+			try {
+				saveBackground(await readBuffer(req, 8 * 1024 * 1024));
+				return sendJson(res, 200, settingsState());
+			} catch (e) {
+				return sendJson(res, 400, { error: "Bild konnte nicht gespeichert werden (" + e.message + ")." });
+			}
+		}
+		if (url.pathname === "/api/background/remove" && req.method === "POST") {
+			removeBackground();
+			return sendJson(res, 200, settingsState());
 		}
 		if (url.pathname === "/api/token" && req.method === "POST") {
 			regenerateToken();

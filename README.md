@@ -13,6 +13,7 @@ Alle Plugins, die in OpenDeck laufen (auch viele originale Elgato-Stream-Deck-Pl
 - Verbinden per QR-Code auf der Einstellungsseite
 - Zugangscode jederzeit neu erzeugen (trennt alle Handys)
 - Zugangscode im Link, damit niemand sonst im WLAN Tasten drücken kann
+- Aussehen einstellbar: Hintergrund als Farbe, Verlauf oder eigenes Bild (mit Abdunkeln und Unschärfe), Tastenecken, Abstände, leere Tasten als Glas/dunkel/unsichtbar, Schatten – live auf dem Handy
 - Multitouch, Vibration beim Drücken, Helligkeit aus OpenDeck
 - Gehaltene Tasten werden losgelassen, wenn die Verbindung abbricht
 - Keine externen Abhängigkeiten, nur Node.js ≥ 22
@@ -45,10 +46,11 @@ In OpenDeck unter **Plugins** auf das Zahnrad bei Handy-Deck klicken. Es öffnet
 
 - Größe: Vorlagen (2×3, 3×5, 4×6, 4×8, 5×8, 8×8) oder eigene Zeilen/Spalten
 - Gerätename in OpenDeck
+- Aussehen auf dem Handy mit Live-Vorschau (Hintergrundbild wird beim Hochladen automatisch verkleinert)
 - QR-Code zum Verbinden und Anzeige der verbundenen Handys
 - Neuen Zugangscode erzeugen
 
-Die Einstellungen werden außerhalb des Plugin-Ordners gespeichert, damit sie Updates überstehen:
+Die Einstellungen (und ein eventuelles Hintergrundbild `background.jpg`) werden außerhalb des Plugin-Ordners gespeichert, damit sie Updates überstehen:
 
 - Linux: `~/.config/handy-deck/config.json`
 - Windows: `%APPDATA%\handy-deck\config.json`
@@ -72,6 +74,7 @@ Die Einstellungen werden außerhalb des Plugin-Ordners gespeichert, damit sie Up
 | `plugin.js`      | Verbindung zu OpenDeck, Webserver, WebSocket-Server, Einstellungs-API  |
 | `web/index.html` | Oberfläche auf dem Handy                                               |
 | `web/settings.html` | Einstellungsseite am PC                                             |
+| `web/look.css`, `web/look.js` | Gemeinsame Darstellung für Handy und Vorschau             |
 | `manifest.json`  | Plugin-Beschreibung für OpenDeck (Gerätenamensraum `hd`)               |
 | `lib/qrcode.js`  | QR-Code-Erzeugung                                                      |
 

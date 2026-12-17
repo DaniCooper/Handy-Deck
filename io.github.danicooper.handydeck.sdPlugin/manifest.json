@@ -1,7 +1,7 @@
 {
   "Name": "Handy-Deck",
   "Author": "Dani",
-  "Version": "1.1.1",
+  "Version": "1.2.0",
   "Description": "Macht jedes Handy mit Browser zu einem Stream Deck mit frei wählbarer Tastenanzahl.",
   "Icon": "icons/plugin",
   "Category": "Handy-Deck",

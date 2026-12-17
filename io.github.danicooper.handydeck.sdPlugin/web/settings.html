@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Handy-Deck – Einstellungen</title>
 <link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="/look.css">
 <style>
 	:root {
 		--bg: #161616; --panel: #212121; --line: #303030; --text: #e6e6e6; --muted: #9a9a9a;
@@ -63,7 +64,29 @@
 	.others summary { cursor: pointer; }
 	.status { text-align: center; margin-bottom: 8px; font-size: 14px; }
 	.status.ok { color: var(--ok); }
-	@media (max-width: 760px) { main { grid-template-columns: 1fr; } }
+	.look { display: grid; grid-template-columns: 300px 1fr; gap: 24px; align-items: start; }
+	.controls { display: grid; gap: 16px; }
+	.seg { display: inline-flex; background: #151515; border: 1px solid var(--line); border-radius: 9px; padding: 3px; gap: 3px; }
+	.seg button { border: 0; background: transparent; color: var(--muted); padding: 6px 12px; border-radius: 7px; font: inherit; font-size: 13px; cursor: pointer; }
+	.seg button.on { background: #333; color: var(--text); }
+	.row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+	.ctl { display: grid; gap: 6px; }
+	.ctl > span { font-size: 13px; color: var(--muted); display: flex; justify-content: space-between; }
+	.ctl > span b { color: var(--text); font-weight: 500; }
+	input[type=range] { width: 100%; accent-color: var(--accent); }
+	input[type=color] { width: 42px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: none; cursor: pointer; }
+	.check { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--text); }
+	.hidden { display: none !important; }
+	.phone {
+		width: 100%; aspect-ratio: 18.5 / 9; border-radius: 22px; padding: 10px; background: #050505;
+		box-shadow: 0 0 0 2px #2c2c2c, 0 10px 30px rgba(0,0,0,.5);
+	}
+	.phone .hd-stage { width: 100%; height: 100%; border-radius: 14px; }
+	.themes { display: flex; gap: 8px; flex-wrap: wrap; }
+	.theme { width: 46px; height: 30px; border-radius: 8px; border: 2px solid transparent; cursor: pointer; padding: 0; }
+	.theme:hover { border-color: #666; }
+	.uploadrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+	@media (max-width: 760px) { main { grid-template-columns: 1fr; } .look { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -108,8 +131,75 @@
 		</div>
 		<p class="note">Trennt alle verbundenen Handys. Danach muss jedes Handy den neuen QR-Code scannen.</p>
 	</section>
+	<section class="wide">
+		<h2>Aussehen auf dem Handy</h2>
+		<div class="look">
+			<div class="controls">
+				<div class="ctl">
+					<span>Hintergrund</span>
+					<div class="seg" id="bgmode">
+						<button data-v="color">Farbe</button>
+						<button data-v="gradient">Verlauf</button>
+						<button data-v="image">Bild</button>
+					</div>
+				</div>
+				<div class="ctl" id="colorbox">
+					<span>Farben</span>
+					<div class="row">
+						<input type="color" id="color1" title="Farbe 1">
+						<input type="color" id="color2" title="Farbe 2">
+					</div>
+					<div class="themes" id="themes"></div>
+				</div>
+				<div class="ctl" id="anglebox">
+					<span>Richtung <b id="angle-v"></b></span>
+					<input type="range" id="angle" min="0" max="360" step="5">
+				</div>
+				<div class="ctl" id="imagebox">
+					<span>Bild</span>
+					<div class="uploadrow">
+						<button class="secondary" id="pick">Bild auswählen …</button>
+						<button class="secondary" id="rmbg">Entfernen</button>
+						<input type="file" id="file" accept="image/*" hidden>
+					</div>
+					<span class="msg" id="upmsg"></span>
+				</div>
+				<div class="ctl imgonly">
+					<span>Abdunkeln <b id="dim-v"></b></span>
+					<input type="range" id="dim" min="0" max="90">
+				</div>
+				<div class="ctl imgonly">
+					<span>Unschärfe <b id="blur-v"></b></span>
+					<input type="range" id="blur" min="0" max="30">
+				</div>
+				<div class="ctl">
+					<span>Ecken <b id="radius-v"></b></span>
+					<input type="range" id="radius" min="0" max="50">
+				</div>
+				<div class="ctl">
+					<span>Abstand <b id="gap-v"></b></span>
+					<input type="range" id="gap" min="0" max="40">
+				</div>
+				<div class="ctl">
+					<span>Leere Tasten</span>
+					<div class="seg" id="empty">
+						<button data-v="glass">Glas</button>
+						<button data-v="dark">Dunkel</button>
+						<button data-v="hidden">Unsichtbar</button>
+					</div>
+				</div>
+				<label class="check"><input type="checkbox" id="shadow"> Schatten unter belegten Tasten</label>
+				<button class="secondary" id="resetlook" style="justify-self:start">Auf Standard zurücksetzen</button>
+			</div>
+			<div>
+				<div class="phone"><div class="hd-stage" id="pstage"><div class="hd-bg"></div><div class="hd-shade"></div><div class="hd-grid" id="pgrid"></div></div></div>
+				<p class="note">Vorschau mit Beispieltasten. Änderungen erscheinen sofort auf dem Handy.</p>
+			</div>
+		</div>
+	</section>
 </main>
 
+<script src="/look.js"></script>
 <script>
 (() => {
 	const CSRF = "__CSRF__";
@@ -219,6 +309,8 @@
 		}
 		renderConnection(s);
 		update();
+		if (!look || overwriteForm) { look = s.look; renderLookControls(); }
+		renderPreview();
 	}
 
 	function message(text, ok) {
@@ -243,6 +335,133 @@
 	};
 
 	["rows", "columns", "name"].forEach((id) => $(id).addEventListener("input", update));
+
+	// ---------- Aussehen ----------
+	const DEFAULT_LOOK = { bg: "gradient", color1: "#0b0b0f", color2: "#1d2333", angle: 135, dim: 35, blur: 0, radius: 16, gap: 10, empty: "glass", shadow: true };
+	const THEMES = [
+		["#0b0b0f", "#1d2333"], ["#000000", "#000000"], ["#0f2027", "#2c5364"], ["#1a0b2e", "#4a1d6e"],
+		["#141e30", "#243b55"], ["#232526", "#414345"], ["#2b0f1a", "#6b1f3a"], ["#0b3d2e", "#1d6b52"],
+	];
+	let look = null;
+	let sampleImages = null;
+
+	function sample(i) {
+		const cols = ["#ff6b6b", "#ffb84c", "#5fd39a", "#5b9bff", "#b482ff", "#ff78c8"];
+		const icons = ["▶", "⏸", "🎙", "💡", "🔊", "⚙"];
+		const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144"><rect width="144" height="144" fill="${cols[i % 6]}"/><text x="72" y="92" font-size="56" text-anchor="middle" fill="white" font-family="sans-serif">${icons[i % 6]}</text></svg>`;
+		return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+	}
+
+	function renderPreview() {
+		if (!look || !saved) return;
+		const grid = $("pgrid");
+		const n = saved.rows * saved.columns;
+		if (grid.childElementCount !== n || grid.dataset.size !== saved.rows + "x" + saved.columns) {
+			grid.innerHTML = "";
+			grid.dataset.size = saved.rows + "x" + saved.columns;
+			const filled = Math.min(6, Math.ceil(n / 2));
+			for (let i = 0; i < n; i++) {
+				const k = document.createElement("div");
+				k.className = "hd-key";
+				if (i < filled) {
+					k.classList.add("filled");
+					const img = document.createElement("img");
+					img.src = sample(i);
+					k.appendChild(img);
+				}
+				grid.appendChild(k);
+			}
+		}
+		HDLook.apply($("pstage"), look, "/api/bg");
+		const r = $("pstage").getBoundingClientRect();
+		HDLook.layout(grid, saved.rows, saved.columns, r.width, r.height, look);
+	}
+
+	function renderLookControls() {
+		document.querySelectorAll("#bgmode button").forEach((b) => b.classList.toggle("on", b.dataset.v === look.bg));
+		document.querySelectorAll("#empty button").forEach((b) => b.classList.toggle("on", b.dataset.v === look.empty));
+		$("color1").value = look.color1; $("color2").value = look.color2;
+		$("color2").classList.toggle("hidden", look.bg !== "gradient");
+		$("colorbox").classList.toggle("hidden", look.bg === "image");
+		$("anglebox").classList.toggle("hidden", look.bg !== "gradient");
+		$("imagebox").classList.toggle("hidden", look.bg !== "image");
+		document.querySelectorAll(".imgonly").forEach((e) => e.classList.toggle("hidden", look.bg !== "image"));
+		$("rmbg").classList.toggle("hidden", !look.image);
+		for (const id of ["angle", "dim", "blur", "radius", "gap"]) $(id).value = look[id];
+		$("angle-v").textContent = look.angle + "°";
+		$("dim-v").textContent = look.dim + " %";
+		$("blur-v").textContent = look.blur + " px";
+		$("radius-v").textContent = look.radius + " %";
+		$("gap-v").textContent = look.gap + " %";
+		$("shadow").checked = look.shadow;
+	}
+
+	let saveTimer = null;
+	function changeLook(changes) {
+		look = { ...look, ...changes };
+		renderLookControls();
+		renderPreview();
+		clearTimeout(saveTimer);
+		saveTimer = setTimeout(() => api("/api/appearance", look).catch((e) => message(e.message, false)), 200);
+	}
+
+	document.querySelectorAll("#bgmode button").forEach((b) => b.onclick = () => {
+		if (b.dataset.v === "image" && !look.image) { $("file").click(); return; }
+		changeLook({ bg: b.dataset.v });
+	});
+	document.querySelectorAll("#empty button").forEach((b) => b.onclick = () => changeLook({ empty: b.dataset.v }));
+	$("color1").oninput = () => changeLook({ color1: $("color1").value });
+	$("color2").oninput = () => changeLook({ color2: $("color2").value });
+	for (const id of ["angle", "dim", "blur", "radius", "gap"]) $(id).oninput = () => changeLook({ [id]: +$(id).value });
+	$("shadow").onchange = () => changeLook({ shadow: $("shadow").checked });
+	$("resetlook").onclick = () => changeLook({ ...DEFAULT_LOOK, bg: DEFAULT_LOOK.bg });
+
+	for (const [a, b] of THEMES) {
+		const t = document.createElement("button");
+		t.className = "theme";
+		t.title = a === b ? a : `${a} → ${b}`;
+		t.style.background = `linear-gradient(135deg, ${a}, ${b})`;
+		t.onclick = () => changeLook(a === b ? { bg: "color", color1: a } : { bg: "gradient", color1: a, color2: b });
+		$("themes").appendChild(t);
+	}
+
+	// Bild vor dem Hochladen verkleinern, damit es auf dem Handy schnell lädt
+	async function shrink(file) {
+		const url = URL.createObjectURL(file);
+		try {
+			const img = new Image();
+			await new Promise((ok, fail) => { img.onload = ok; img.onerror = () => fail(new Error("Bild nicht lesbar")); img.src = url; });
+			const MAX = 2400;
+			const scale = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
+			const c = document.createElement("canvas");
+			c.width = Math.round(img.naturalWidth * scale);
+			c.height = Math.round(img.naturalHeight * scale);
+			c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+			return await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.86));
+		} finally { URL.revokeObjectURL(url); }
+	}
+
+	$("pick").onclick = () => $("file").click();
+	$("file").onchange = async () => {
+		const f = $("file").files[0];
+		$("file").value = "";
+		if (!f) return;
+		$("upmsg").textContent = "Lade hoch …"; $("upmsg").className = "msg";
+		try {
+			const blob = await shrink(f);
+			const res = await fetch("/api/background", { method: "POST", headers: { "X-HandyDeck-CSRF": CSRF, "Content-Type": "image/jpeg" }, body: blob });
+			const data = await res.json();
+			if (!res.ok) throw new Error(data.error || "Fehler");
+			look = data.look;
+			renderLookControls(); renderPreview();
+			$("upmsg").textContent = "Hintergrund gesetzt."; $("upmsg").className = "msg ok";
+		} catch (e) { $("upmsg").textContent = e.message; $("upmsg").className = "msg err"; }
+	};
+	$("rmbg").onclick = async () => {
+		try { const s = await api("/api/background/remove", {}); look = s.look; renderLookControls(); renderPreview(); }
+		catch (e) { message(e.message, false); }
+	};
+	window.addEventListener("resize", renderPreview);
 
 	renderPresets();
 	api("/api/state").then((s) => applyState(s, true)).catch((e) => message(e.message, false));
