@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.png">
-<link rel="stylesheet" href="/look.css">
+<link rel="stylesheet" href="/look.css?v=__VERSION__">
 <title>Handy-Deck</title>
 <style>
 	* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -41,9 +41,10 @@
 <div id="bright"></div>
 <div id="status">Verbinde …</div>
 <div id="fs" title="Vollbild">⛶</div>
-<script src="/look.js"></script>
+<script src="/look.js?v=__VERSION__"></script>
 <script>
 (() => {
+	const PAGE_VERSION = "__VERSION__";
 	const params = new URLSearchParams(location.search);
 	const token = params.get("t") || "";
 	const stage = document.getElementById("stage");
@@ -141,6 +142,8 @@
 			let m;
 			try { m = JSON.parse(ev.data); } catch { return; }
 			if (m.t === "state") {
+				// Plugin wurde aktualisiert: Seite neu laden (der Link mit Zugangscode bleibt erhalten)
+				if (m.v && m.v !== PAGE_VERSION) { location.reload(); return; }
 				document.title = m.name;
 				if (m.look) look = m.look;
 				build(m.rows, m.columns);

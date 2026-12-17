@@ -25,6 +25,13 @@ const CONFIG_PATH = path.join(CONFIG_DIR, "config.json");
 const DECK_PAGE = path.join(__dirname, "web", "index.html");
 const SETTINGS_PAGE = path.join(__dirname, "web", "settings.html");
 const MAX_SIZE = 16;
+const VERSION = (() => {
+	try {
+		return JSON.parse(fs.readFileSync(path.join(__dirname, "manifest.json"), "utf8")).Version || "0";
+	} catch {
+		return "0";
+	}
+})();
 
 function log(...args) {
 	console.log(new Date().toISOString().slice(11, 19), ...args);
@@ -379,7 +386,7 @@ function broadcast(obj) {
 }
 
 function fullState() {
-	return { t: "state", name: config.name, rows: config.rows, columns: config.columns, images, bright: brightness, look: config.appearance };
+	return { t: "state", v: VERSION, name: config.name, rows: config.rows, columns: config.columns, images, bright: brightness, look: config.appearance };
 }
 
 const pressedBySocket = new Map();
@@ -547,7 +554,7 @@ const server = http.createServer(async (req, res) => {
 			return res.end("Falscher oder fehlender Zugangscode. Scanne den QR-Code in den Plugin-Einstellungen neu.");
 		}
 		res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-		return fs.createReadStream(DECK_PAGE).pipe(res);
+		return res.end(fs.readFileSync(DECK_PAGE, "utf8").replaceAll("__VERSION__", VERSION));
 	}
 	if (url.pathname === "/manifest.webmanifest") {
 		res.writeHead(200, { "Content-Type": "application/manifest+json" });
@@ -566,7 +573,7 @@ const server = http.createServer(async (req, res) => {
 	}
 	if (url.pathname === "/look.css" || url.pathname === "/look.js") {
 		const type = url.pathname.endsWith(".css") ? "text/css" : "text/javascript";
-		res.writeHead(200, { "Content-Type": `${type}; charset=utf-8`, "Cache-Control": "no-cache" });
+		res.writeHead(200, { "Content-Type": `${type}; charset=utf-8`, "Cache-Control": "no-store" });
 		return fs.createReadStream(path.join(__dirname, "web", url.pathname.slice(1))).pipe(res);
 	}
 	if (url.pathname === "/bg") {
