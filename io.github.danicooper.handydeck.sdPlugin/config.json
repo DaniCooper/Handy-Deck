@@ -1,0 +1,6 @@
+{
+  "name": "Handy-Deck",
+  "rows": 4,
+  "columns": 6,
+  "port": 8765
+}

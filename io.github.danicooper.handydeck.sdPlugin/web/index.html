@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.png">
+<title>Handy-Deck</title>
+<style>
+	* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+	html, body {
+		margin: 0; height: 100%; background: #000; color: #ccc;
+		font-family: system-ui, sans-serif; overflow: hidden;
+		touch-action: none; user-select: none; -webkit-user-select: none;
+		overscroll-behavior: none;
+	}
+	#deck {
+		position: fixed; inset: 0; display: grid; place-content: center;
+		padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+	}
+	.key {
+		position: relative; border-radius: 14%; background: #141414;
+		overflow: hidden; transition: transform 60ms ease, filter 60ms ease;
+		box-shadow: 0 0 0 1px #262626 inset;
+	}
+	.key img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+	.key.down { transform: scale(0.92); filter: brightness(0.7); }
+	#dim { position: fixed; inset: 0; background: #000; pointer-events: none; opacity: 0; }
+	#status {
+		position: fixed; top: 6px; right: 8px; font-size: 12px; padding: 3px 8px;
+		border-radius: 10px; background: #400; color: #fbb; pointer-events: none;
+		opacity: 0; transition: opacity 200ms;
+	}
+	#status.show { opacity: 1; }
+	#fs {
+		position: fixed; bottom: 6px; right: 8px; width: 30px; height: 30px; border-radius: 8px;
+		border: 1px solid #333; background: #111; color: #888; font-size: 16px; line-height: 28px;
+		text-align: center; opacity: 0.6;
+	}
+</style>
+</head>
+<body>
+<div id="deck"></div>
+<div id="dim"></div>
+<div id="status">Verbinde …</div>
+<div id="fs" title="Vollbild">⛶</div>
+<script>
+(() => {
+	const params = new URLSearchParams(location.search);
+	const token = params.get("t") || "";
+	const deck = document.getElementById("deck");
+	const dim = document.getElementById("dim");
+	const status = document.getElementById("status");
+	const GAP = 0.08; // Abstand relativ zur Tastengröße
+
+	let rows = 0, columns = 0, keys = [], ws = null, wakeLock = null;
+
+	function layout() {
+		if (!rows || !columns) return;
+		const w = window.innerWidth, h = window.innerHeight;
+		const size = Math.floor(Math.min(
+			w / (columns + (columns + 1) * GAP),
+			h / (rows + (rows + 1) * GAP)
+		));
+		const gap = Math.floor(size * GAP);
+		deck.style.gridTemplateColumns = `repeat(${columns}, ${size}px)`;
+		deck.style.gridTemplateRows = `repeat(${rows}, ${size}px)`;
+		deck.style.gap = `${gap}px`;
+	}
+
+	function build(r, c) {
+		if (r === rows && c === columns && keys.length) return;
+		rows = r; columns = c;
+		deck.innerHTML = "";
+		keys = [];
+		for (let i = 0; i < rows * columns; i++) {
+			const el = document.createElement("div");
+			el.className = "key";
+			const img = document.createElement("img");
+			img.alt = "";
+			img.hidden = true;
+			el.appendChild(img);
+			attach(el, i);
+			deck.appendChild(el);
+			keys.push({ el, img });
+		}
+		layout();
+	}
+
+	function setImage(i, src) {
+		const k = keys[i];
+		if (!k) return;
+		if (src) { k.img.src = src; k.img.hidden = false; }
+		else { k.img.removeAttribute("src"); k.img.hidden = true; }
+	}
+
+	function send(obj) {
+		if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
+	}
+
+	function attach(el, i) {
+		const active = new Set();
+		const down = (e) => {
+			e.preventDefault();
+			if (active.has(e.pointerId)) return;
+			active.add(e.pointerId);
+			if (active.size === 1) {
+				el.classList.add("down");
+				if (navigator.vibrate) navigator.vibrate(12);
+				send({ t: "down", p: i });
+			}
+		};
+		const up = (e) => {
+			if (!active.delete(e.pointerId)) return;
+			if (active.size === 0) {
+				el.classList.remove("down");
+				send({ t: "up", p: i });
+			}
+		};
+		el.addEventListener("pointerdown", (e) => { el.setPointerCapture(e.pointerId); down(e); });
+		el.addEventListener("pointerup", up);
+		el.addEventListener("pointercancel", up);
+		el.addEventListener("lostpointercapture", up);
+		el.addEventListener("contextmenu", (e) => e.preventDefault());
+	}
+
+	function showStatus(text) {
+		if (text) { status.textContent = text; status.classList.add("show"); }
+		else status.classList.remove("show");
+	}
+
+	let retry = 500, retryTimer = null;
+	function connect() {
+		clearTimeout(retryTimer);
+		if (ws && ws.readyState <= 1) return;
+		const proto = location.protocol === "https:" ? "wss" : "ws";
+		ws = new WebSocket(`${proto}://${location.host}/ws?t=${encodeURIComponent(token)}`);
+		showStatus("Verbinde …");
+		ws.onopen = () => { retry = 500; showStatus(""); };
+		ws.onmessage = (ev) => {
+			let m;
+			try { m = JSON.parse(ev.data); } catch { return; }
+			if (m.t === "state") {
+				document.title = m.name;
+				build(m.rows, m.columns);
+				m.images.forEach((src, i) => setImage(i, src));
+				dim.style.opacity = String((100 - m.bright) / 100 * 0.85);
+			} else if (m.t === "img") {
+				setImage(m.p, m.i);
+			} else if (m.t === "clear") {
+				keys.forEach((_, i) => setImage(i, null));
+			} else if (m.t === "bright") {
+				dim.style.opacity = String((100 - m.v) / 100 * 0.85);
+			}
+		};
+		ws.onclose = () => {
+			keys.forEach((k) => k.el.classList.remove("down"));
+			showStatus("Getrennt – verbinde neu …");
+			retryTimer = setTimeout(connect, retry);
+			retry = Math.min(retry * 2, 5000);
+		};
+		ws.onerror = () => ws.close();
+	}
+
+	// Verbindung aktiv halten, damit tote Verbindungen schnell auffallen
+	setInterval(() => send({ t: "ping" }), 15000);
+
+	async function keepAwake() {
+		try {
+			if ("wakeLock" in navigator && !wakeLock) {
+				wakeLock = await navigator.wakeLock.request("screen");
+				wakeLock.addEventListener("release", () => { wakeLock = null; });
+			}
+		} catch { /* nur über HTTPS verfügbar – dann Android-Einstellung nutzen */ }
+	}
+
+	document.getElementById("fs").addEventListener("click", async () => {
+		try {
+			if (document.fullscreenElement) await document.exitFullscreen();
+			else await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+		} catch {}
+		keepAwake();
+	});
+	document.addEventListener("visibilitychange", () => {
+		if (document.visibilityState === "visible") {
+			keepAwake();
+			if (!ws || ws.readyState > 1) connect();
+		}
+	});
+	window.addEventListener("resize", layout);
+	document.addEventListener("touchmove", (e) => e.preventDefault(), { passive: false });
+
+	keepAwake();
+	connect();
+})();
+</script>
+</body>
+</html>
