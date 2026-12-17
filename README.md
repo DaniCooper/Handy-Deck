@@ -32,6 +32,14 @@ Alle Plugins, die in OpenDeck laufen (auch viele originale Elgato-Stream-Deck-Pl
 
 Neue Version einfach wieder über **Plugins → Aus Datei installieren** einspielen – vorher nichts löschen. OpenDeck ersetzt das Plugin, Tastenbelegung und Einstellungen bleiben erhalten.
 
+Mit Git geht es im Terminal in einem Schritt: `scripts/handydeck-update.fish` nach `~/.config/fish/functions/` kopieren und danach einfach `handydeck-update` ausführen. Das Skript holt die neueste Version und lädt nur das Plugin neu (`--reload-plugin`) – OpenDeck läuft weiter, ungespeicherte Änderungen gehen nicht verloren. Als Taste über „Run Command“:
+
+```sh
+setsid -f fish -c 'handydeck-update; and notify-send "Handy-Deck" "Update installiert"; or notify-send "Handy-Deck" "Update fehlgeschlagen"' >/tmp/handydeck-update.log 2>&1
+```
+
+> OpenDeck speichert Tastenänderungen nur alle 30 Sekunden oder beim normalen Beenden. OpenDeck daher nie mit `flatpak kill` beenden, sonst gehen die letzten Änderungen verloren.
+
 ### Firewall
 
 Falls eine Firewall aktiv ist, muss der Port freigegeben werden, z. B. mit ufw:
