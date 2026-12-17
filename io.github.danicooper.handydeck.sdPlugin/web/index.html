@@ -34,14 +34,20 @@
 		right: calc(env(safe-area-inset-right, 0px) + var(--nav-w));
 		bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
 	}
-	:root { --nav-w: clamp(34px, 6vw, 64px); }
+	:root { --nav-w: clamp(48px, 10vw, 120px); }
 	.nav {
-		position: fixed; top: 50%; transform: translateY(-50%); width: var(--nav-w); height: 50%;
+		position: fixed; top: 50%; transform: translateY(-50%); width: var(--side, var(--nav-w)); height: 60%;
 		display: none; align-items: center; justify-content: center;
-		color: rgba(255,255,255,.75); font-size: calc(var(--nav-w) * .7); line-height: 1;
-		border-radius: 14px; transition: background 80ms;
+		border-radius: 18px; transition: background 80ms;
 	}
-	.nav:active, .nav.down { background: rgba(255,255,255,.12); }
+	.nav svg {
+		height: min(30vh, calc(var(--side, var(--nav-w)) * 1.15)); width: auto; overflow: visible;
+		filter: drop-shadow(0 3px 6px rgba(0,0,0,.55));
+		transition: transform 80ms ease;
+	}
+	.nav path { fill: none; stroke: rgba(255,255,255,.88); stroke-width: 17; stroke-linecap: round; stroke-linejoin: round; }
+	.nav.down { background: rgba(255,255,255,.08); }
+	.nav.down svg { transform: scale(.88); }
 	#prev { left: env(safe-area-inset-left, 0px); }
 	#next { right: env(safe-area-inset-right, 0px); }
 	body.paged .nav { display: flex; }
@@ -73,8 +79,8 @@
 	<div class="hd-shade"></div>
 	<div id="deck" class="hd-grid"></div>
 </div>
-<div id="prev" class="nav" aria-label="Vorherige Seite">‹</div>
-<div id="next" class="nav" aria-label="Nächste Seite">›</div>
+<div id="prev" class="nav" aria-label="Vorherige Seite"><svg viewBox="0 0 60 100"><path d="M46 12 L14 50 L46 88"/></svg></div>
+<div id="next" class="nav" aria-label="Nächste Seite"><svg viewBox="0 0 60 100"><path d="M14 12 L46 50 L14 88"/></svg></div>
 <div id="dots"></div>
 <div id="bright"></div>
 <div id="status">Verbinde …</div>
@@ -99,7 +105,15 @@
 	function layout() {
 		const w = deck.clientWidth || innerWidth;
 		const h = deck.clientHeight || innerHeight;
-		HDLook.layout(deck, rows, columns, w, h, look);
+		const size = HDLook.layout(deck, rows, columns, w, h, look);
+		// Pfeile mittig in den freien Platz links und rechts neben den Tasten setzen
+		if (size && columns) {
+			const gap = parseFloat(deck.style.gap) || 0;
+			const gridW = columns * size + (columns - 1) * gap;
+			const navMin = Math.min(120, Math.max(48, innerWidth * 0.10)); // wie --nav-w
+			const side = Math.max(navMin, (innerWidth - gridW) / 2);
+			document.body.style.setProperty("--side", side + "px");
+		}
 	}
 
 	// Android meldet die neue Größe nach Drehen/Entsperren oft verzögert.
