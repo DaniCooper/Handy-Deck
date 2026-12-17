@@ -1,0 +1,59 @@
+name: Release
+
+# Baut Plugin und Android-App und legt ein GitHub-Release an.
+# Auslösen: Tag pushen, z. B.  git tag v1.3.0 && git push origin v1.3.0
+# Voraussetzung: Repo-Secret ANDROID_KEYSTORE_B64 (Signierschlüssel als Base64),
+# damit jede Version mit demselben Schlüssel signiert wird und sich als Update installieren lässt.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Android-Werkzeuge installieren
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq android-sdk-platform-23 aapt dalvik-exchange zipalign apksigner
+
+      - name: Signierschlüssel
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::Repo-Secret ANDROID_KEYSTORE_B64 fehlt – ohne festen Schlüssel ließe sich die App nicht als Update installieren."
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/android-signing.jks"
+
+      - name: Android-App bauen
+        env:
+          HANDYDECK_KEYSTORE: ${{ runner.temp }}/android-signing.jks
+          HANDYDECK_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS || 'android' }}
+        run: android/build.sh
+
+      - name: Plugin packen
+        run: zip -r -X Handy-Deck.streamDeckPlugin io.github.danicooper.handydeck.sdPlugin
+
+      - name: Release anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          case "$TAG" in v*) ;; *) TAG="v$(jq -r .Version io.github.danicooper.handydeck.sdPlugin/manifest.json)";; esac
+          cp android/build/Handy-Deck.apk Handy-Deck.apk
+          NOTES="**Handy-Deck.streamDeckPlugin** – in OpenDeck über *Plugins → Aus Datei installieren* einspielen (Updates einfach drüber installieren).
+          **Handy-Deck.apk** – optionale Android-App: Vollbild, Bildschirm bleibt an, Vibration. In den Plugin-Einstellungen den QR-Code auf *Android-App* umschalten und scannen."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" Handy-Deck.apk Handy-Deck.streamDeckPlugin --clobber
+          else
+            gh release create "$TAG" Handy-Deck.apk Handy-Deck.streamDeckPlugin --title "Handy-Deck $TAG" --notes "$NOTES" --target "$GITHUB_SHA"
+          fi
