@@ -124,8 +124,14 @@
 	<section>
 		<h2>Handy verbinden</h2>
 		<div class="status" id="phones">…</div>
+		<div style="text-align:center;margin-bottom:12px">
+			<div class="seg" id="qrmode">
+				<button data-v="browser" class="on">Browser</button>
+				<button data-v="app">Android-App</button>
+			</div>
+		</div>
 		<div id="qrbox"></div>
-		<p class="note">Mit der Handy-Kamera scannen, im Browser öffnen und über das Browser-Menü auf den Startbildschirm legen.</p>
+		<p class="note" id="qrnote"></p>
 		<div class="actions">
 			<button class="secondary" id="token">Neuen Zugangscode erzeugen</button>
 		</div>
@@ -273,7 +279,23 @@
 		$("save").disabled = !changed;
 	}
 
+	let qrMode = "browser";
+	let lastConn = null;
+	const QR_NOTES = {
+		browser: "Mit der Handy-Kamera scannen, im Browser öffnen und auf den Startbildschirm legen (Android: ⋮-Menü, iPhone: Teilen → Zum Home-Bildschirm).",
+		app: "Ist die Handy-Deck-App installiert, mit der Kamera scannen – die App öffnet sich und ist sofort gekoppelt.",
+	};
+	document.querySelectorAll("#qrmode button").forEach((b) => b.onclick = () => {
+		qrMode = b.dataset.v;
+		document.querySelectorAll("#qrmode button").forEach((x) => x.classList.toggle("on", x === b));
+		$("qrbox").dataset.key = "";
+		if (lastConn) renderConnection(lastConn);
+	});
+
 	function renderConnection(s) {
+		lastConn = s;
+		$("qrnote").textContent = QR_NOTES[qrMode];
+		if (qrMode === "app" && s.appLinks) s = { ...s, links: s.appLinks };
 		$("phones").textContent = s.phones ? `${s.phones} Handy${s.phones > 1 ? "s" : ""} verbunden ✓` : "Noch kein Handy verbunden";
 		$("phones").className = "status" + (s.phones ? " ok" : "");
 		const box = $("qrbox");

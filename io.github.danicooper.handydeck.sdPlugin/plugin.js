@@ -541,6 +541,11 @@ function settingsState() {
 		phones: phones.size,
 		look: config.appearance,
 		links: links.map((l) => ({ url: l, svg: qrSvg(l) })),
+		// Für die Android-App: koppelt direkt beim Scannen mit der Kamera
+		appLinks: links.map((l) => {
+			const u = `handydeck://connect?u=${encodeURIComponent(l)}`;
+			return { url: u, svg: qrSvg(u) };
+		}),
 	};
 }
 

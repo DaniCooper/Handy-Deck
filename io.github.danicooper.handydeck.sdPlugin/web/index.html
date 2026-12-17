@@ -133,7 +133,8 @@
 			active.add(e.pointerId);
 			if (active.size === 1) {
 				el.classList.add("down");
-				if (navigator.vibrate) navigator.vibrate(12);
+				if (window.HandyDeckApp) window.HandyDeckApp.vibrate(15);
+				else if (navigator.vibrate) navigator.vibrate(12);
 				send({ t: "down", p: i });
 			}
 		};
@@ -215,7 +216,8 @@
 
 	// Vollbild-Knopf nur zeigen, wo er etwas bewirkt (nicht auf dem iPhone, nicht als Home-Bildschirm-App)
 	const fsBtn = document.getElementById("fs");
-	const standalone = matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches || navigator.standalone === true;
+	const standalone = matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches
+		|| navigator.standalone === true || !!window.HandyDeckApp; // Android-App ist schon Vollbild
 	if (!document.documentElement.requestFullscreen || !document.fullscreenEnabled || standalone) fsBtn.hidden = true;
 	fsBtn.addEventListener("click", async () => {
 		try {

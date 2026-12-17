@@ -55,6 +55,16 @@ sudo ufw allow from 192.168.0.0/24 to any port 8765 proto tcp
 
 Damit das Display an bleibt: Android in den Entwickleroptionen „Wach bleiben“ (beim Laden), iPhone unter Einstellungen → Anzeige & Helligkeit → Automatische Sperre. Die Browser-Funktion dafür ist im Heimnetz ohne HTTPS nicht verfügbar. Vibration beim Tippen gibt es nur auf Android, Safari unterstützt sie nicht.
 
+### Android-App (optional)
+
+Statt im Browser läuft das Deck auch als kleine App (`android/`, ca. 50 KB). Vorteile: echtes Vollbild, Bildschirm bleibt an, Vibration beim Tippen.
+
+1. `Handy-Deck.apk` auf das Handy laden und installieren (Installation aus unbekannten Quellen erlauben).
+2. In den Plugin-Einstellungen beim QR-Code auf **Android-App** umschalten und mit der Kamera scannen – die App öffnet sich und ist gekoppelt. Alternativ den normalen Link in der App einfügen.
+3. Zurück-Taste in der App: Neu laden, mit anderem PC verbinden, beenden.
+
+Selbst bauen (ohne Gradle): `android/build.sh`. Benötigt Android-SDK-Plattform 23, `aapt`, `dx`, `zipalign`, `apksigner`. Der Signierschlüssel liegt außerhalb des Repos (`~/.config/handy-deck/android-signing.jks`); für Updates immer denselben verwenden.
+
 ## Einstellungen
 
 In OpenDeck unter **Plugins** auf das Zahnrad bei Handy-Deck klicken. Es öffnet sich die Einstellungsseite (`http://localhost:8765/settings`, nur am PC erreichbar) mit:
