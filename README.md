@@ -7,8 +7,11 @@ Alle Plugins, die in OpenDeck laufen (auch viele originale Elgato-Stream-Deck-Pl
 ## Funktionen
 
 - Virtuelles Stream Deck mit bis zu 16 × 16 Tasten (Standard: 4 × 6)
+- Größe direkt in OpenDeck umstellen (Plugins → Zahnrad bei Handy-Deck), live ohne Neustart
+- Jede Größe hat ihre eigene Tastenbelegung – beim Zurückwechseln ist sie wieder da
 - Bedienung im Handy-Browser, auch als Verknüpfung auf dem Startbildschirm im Vollbild
-- Verbinden per QR-Code (`http://localhost:8765/qr` am PC)
+- Verbinden per QR-Code auf der Einstellungsseite
+- Zugangscode jederzeit neu erzeugen (trennt alle Handys)
 - Zugangscode im Link, damit niemand sonst im WLAN Tasten drücken kann
 - Multitouch, Vibration beim Drücken, Helligkeit aus OpenDeck
 - Gehaltene Tasten werden losgelassen, wenn die Verbindung abbricht
@@ -21,7 +24,7 @@ Alle Plugins, die in OpenDeck laufen (auch viele originale Elgato-Stream-Deck-Pl
    zip -r Handy-Deck.streamDeckPlugin io.github.danicooper.handydeck.sdPlugin
    ```
 2. In OpenDeck: **Plugins → Aus Datei installieren** und `Handy-Deck.streamDeckPlugin` auswählen.
-3. Beim ersten Start öffnet sich am PC eine Seite mit QR-Code. Mit dem Handy scannen und den Link im Browser öffnen.
+3. Beim ersten Start öffnet sich am PC die Einstellungsseite mit QR-Code. Mit dem Handy scannen und den Link im Browser öffnen.
 4. In OpenDeck erscheint das Gerät „Handy-Deck“. Dort Aktionen auf die Tasten ziehen.
 
 Falls eine Firewall aktiv ist, muss der Port freigegeben werden, z. B. mit ufw:
@@ -32,7 +35,14 @@ sudo ufw allow from 192.168.0.0/24 to any port 8765 proto tcp
 
 ## Einstellungen
 
-In `config.json` im Plugin-Ordner (danach OpenDeck neu starten):
+In OpenDeck unter **Plugins** auf das Zahnrad bei Handy-Deck klicken. Es öffnet sich die Einstellungsseite (`http://localhost:8765/settings`, nur am PC erreichbar) mit:
+
+- Größe: Vorlagen (2×3, 3×5, 4×6, 4×8, 5×8, 8×8) oder eigene Zeilen/Spalten
+- Gerätename in OpenDeck
+- QR-Code zum Verbinden und Anzeige der verbundenen Handys
+- Neuen Zugangscode erzeugen
+
+Alle Werte stehen auch in `config.json` im Plugin-Ordner. Änderungen dort werden nach einem Neustart von OpenDeck übernommen:
 
 | Feld      | Bedeutung                                       | Standard   |
 |-----------|-------------------------------------------------|------------|
@@ -49,10 +59,16 @@ Plugin-Ordner bei der Flatpak-Version von OpenDeck:
 
 | Datei            | Inhalt                                                                 |
 |------------------|------------------------------------------------------------------------|
-| `plugin.js`      | Verbindung zu OpenDeck, Webserver, WebSocket-Server, QR-Seite          |
+| `plugin.js`      | Verbindung zu OpenDeck, Webserver, WebSocket-Server, Einstellungs-API  |
 | `web/index.html` | Oberfläche auf dem Handy                                               |
+| `web/settings.html` | Einstellungsseite am PC                                             |
 | `manifest.json`  | Plugin-Beschreibung für OpenDeck (Gerätenamensraum `hd`)               |
 | `lib/qrcode.js`  | QR-Code-Erzeugung                                                      |
+
+## Sicherheit
+
+- Die Handy-Oberfläche braucht den Zugangscode im Link.
+- Die Einstellungsseite ist nur vom PC selbst erreichbar (Loopback-Adresse und Host-Prüfung gegen DNS-Rebinding) und schützt Änderungen mit einem Sitzungsschlüssel gegen fremde Webseiten im Browser.
 
 ## Drittsoftware
 

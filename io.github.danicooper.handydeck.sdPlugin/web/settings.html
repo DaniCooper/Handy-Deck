@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Handy-Deck – Einstellungen</title>
+<link rel="icon" href="/icon.png">
+<style>
+	:root {
+		--bg: #161616; --panel: #212121; --line: #303030; --text: #e6e6e6; --muted: #9a9a9a;
+		--accent: #5b9bff; --accent-dim: #2d4f85; --ok: #7ddc9b; --warn: #f0b45b;
+	}
+	* { box-sizing: border-box; }
+	body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
+	main { max-width: 920px; margin: 0 auto; padding: 32px 24px 48px; display: grid; gap: 20px; grid-template-columns: 1fr 1fr; }
+	header { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; }
+	header img { width: 44px; height: 44px; }
+	h1 { margin: 0; font-size: 22px; }
+	h2 { margin: 0 0 14px; font-size: 16px; }
+	.sub { color: var(--muted); font-size: 13px; }
+	section { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+	.wide { grid-column: 1 / -1; }
+	.presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; }
+	.preset {
+		background: #1a1a1a; border: 1px solid var(--line); border-radius: 10px; color: var(--text);
+		padding: 10px 6px 8px; cursor: pointer; display: grid; justify-items: center; gap: 6px; font: inherit;
+	}
+	.preset:hover { border-color: #4a4a4a; }
+	.preset.active { border-color: var(--accent); background: #1b2433; }
+	.preset .mini { display: grid; gap: 2px; height: 34px; aspect-ratio: var(--ar); }
+	.preset .mini i { background: #555; border-radius: 2px; }
+	.preset.active .mini i { background: var(--accent); }
+	.preset b { font-size: 14px; }
+	.preset span { font-size: 11px; color: var(--muted); }
+	.custom { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; }
+	label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+	input[type=number], input[type=text] {
+		background: #151515; border: 1px solid var(--line); border-radius: 8px; color: var(--text);
+		padding: 8px 10px; font: inherit; width: 90px;
+	}
+	input[type=text] { width: 100%; }
+	.times { padding-bottom: 9px; color: var(--muted); }
+	.preview { margin-top: 18px; display: grid; place-content: center; padding: 14px; background: #0c0c0c; border-radius: 10px; min-height: 120px; }
+	.preview .grid { display: grid; gap: 5px; }
+	.preview .grid i { background: #2a2a2a; border-radius: 20%; width: var(--k); height: var(--k); }
+	.count { text-align: center; color: var(--muted); font-size: 13px; margin-top: 8px; }
+	.actions { display: flex; gap: 10px; align-items: center; margin-top: 18px; flex-wrap: wrap; }
+	button.primary, button.secondary {
+		border: 0; border-radius: 9px; padding: 9px 16px; font: inherit; cursor: pointer;
+	}
+	button.primary { background: var(--accent); color: #fff; }
+	button.primary:disabled { background: var(--accent-dim); color: #aab; cursor: default; }
+	button.secondary { background: #2c2c2c; color: var(--text); }
+	button.secondary:hover { background: #363636; }
+	.msg { font-size: 13px; }
+	.msg.ok { color: var(--ok); }
+	.msg.err { color: #ff8a8a; }
+	.note { font-size: 13px; color: var(--muted); margin: 12px 0 0; }
+	.qr { width: 240px; height: 240px; margin: 4px auto 10px; border-radius: 10px; overflow: hidden; }
+	.qr svg { width: 100%; height: 100%; display: block; }
+	.link { font-family: ui-monospace, monospace; font-size: 12px; color: var(--muted); word-break: break-all; text-align: center; user-select: all; }
+	.others { margin-top: 10px; font-size: 12px; color: var(--muted); }
+	.others summary { cursor: pointer; }
+	.status { text-align: center; margin-bottom: 8px; font-size: 14px; }
+	.status.ok { color: var(--ok); }
+	@media (max-width: 760px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+	<header>
+		<img src="/icon.png" alt="">
+		<div>
+			<h1 id="title">Handy-Deck</h1>
+			<div class="sub">Einstellungen · nur an diesem PC erreichbar</div>
+		</div>
+	</header>
+
+	<section>
+		<h2>Größe</h2>
+		<div class="presets" id="presets"></div>
+		<div class="custom">
+			<label>Zeilen <input type="number" id="rows" min="1" max="16"></label>
+			<span class="times">×</span>
+			<label>Spalten <input type="number" id="columns" min="1" max="16"></label>
+		</div>
+		<div class="preview"><div class="grid" id="preview"></div></div>
+		<div class="count" id="count"></div>
+
+		<label style="margin-top:18px">Gerätename in OpenDeck
+			<input type="text" id="name" maxlength="40">
+		</label>
+
+		<div class="actions">
+			<button class="primary" id="save" disabled>Übernehmen</button>
+			<span class="msg" id="msg"></span>
+		</div>
+		<p class="note">Jede Größe hat in OpenDeck ihre eigene Tastenbelegung. Wenn du zu einer früheren Größe zurückwechselst, ist deren Belegung wieder da.</p>
+	</section>
+
+	<section>
+		<h2>Handy verbinden</h2>
+		<div class="status" id="phones">…</div>
+		<div id="qrbox"></div>
+		<p class="note">Mit der Handy-Kamera scannen, im Browser öffnen und über das Browser-Menü auf den Startbildschirm legen.</p>
+		<div class="actions">
+			<button class="secondary" id="token">Neuen Zugangscode erzeugen</button>
+		</div>
+		<p class="note">Trennt alle verbundenen Handys. Danach muss jedes Handy den neuen QR-Code scannen.</p>
+	</section>
+</main>
+
+<script>
+(() => {
+	const CSRF = "__CSRF__";
+	const PRESETS = [
+		{ r: 2, c: 3, label: "Mini" },
+		{ r: 3, c: 5, label: "Classic" },
+		{ r: 4, c: 6, label: "Standard" },
+		{ r: 4, c: 8, label: "XL" },
+		{ r: 5, c: 8, label: "XXL" },
+		{ r: 8, c: 8, label: "Maximal" },
+	];
+	const $ = (id) => document.getElementById(id);
+	let saved = null; // zuletzt gespeicherter Zustand
+	let max = 16;
+
+	async function api(path, body) {
+		const res = await fetch(path, {
+			method: body ? "POST" : "GET",
+			headers: { "X-HandyDeck-CSRF": CSRF, "Content-Type": "application/json" },
+			body: body ? JSON.stringify(body) : undefined,
+		});
+		const data = await res.json().catch(() => ({}));
+		if (!res.ok) throw new Error(data.error || "Fehler " + res.status);
+		return data;
+	}
+
+	function clampInput(el) {
+		const n = parseInt(el.value, 10);
+		return Number.isFinite(n) ? Math.min(max, Math.max(1, n)) : null;
+	}
+
+	function current() {
+		return { rows: clampInput($("rows")), columns: clampInput($("columns")), name: $("name").value.trim() || "Handy-Deck" };
+	}
+
+	function renderPresets() {
+		const box = $("presets");
+		box.innerHTML = "";
+		for (const p of PRESETS) {
+			const b = document.createElement("button");
+			b.className = "preset";
+			b.dataset.r = p.r; b.dataset.c = p.c;
+			const mini = document.createElement("div");
+			mini.className = "mini";
+			mini.style.gridTemplateColumns = `repeat(${p.c}, 1fr)`;
+			mini.style.setProperty("--ar", `${p.c} / ${p.r}`);
+			for (let i = 0; i < p.r * p.c; i++) mini.appendChild(document.createElement("i"));
+			b.append(mini);
+			const t = document.createElement("b"); t.textContent = `${p.r} × ${p.c}`;
+			const s = document.createElement("span"); s.textContent = p.label;
+			b.append(t, s);
+			b.onclick = () => { $("rows").value = p.r; $("columns").value = p.c; update(); };
+			box.appendChild(b);
+		}
+	}
+
+	function update() {
+		const cur = current();
+		const r = cur.rows || 1, c = cur.columns || 1;
+		document.querySelectorAll(".preset").forEach((b) =>
+			b.classList.toggle("active", +b.dataset.r === cur.rows && +b.dataset.c === cur.columns));
+		const pv = $("preview");
+		const k = Math.max(8, Math.min(34, Math.floor(300 / Math.max(c, r * 1.4))));
+		pv.style.setProperty("--k", k + "px");
+		pv.style.gridTemplateColumns = `repeat(${c}, ${k}px)`;
+		pv.innerHTML = "";
+		for (let i = 0; i < r * c; i++) pv.appendChild(document.createElement("i"));
+		$("count").textContent = `${r * c} Tasten`;
+		const changed = saved && cur.rows && cur.columns &&
+			(cur.rows !== saved.rows || cur.columns !== saved.columns || cur.name !== saved.name);
+		$("save").disabled = !changed;
+	}
+
+	function renderConnection(s) {
+		$("phones").textContent = s.phones ? `${s.phones} Handy${s.phones > 1 ? "s" : ""} verbunden ✓` : "Noch kein Handy verbunden";
+		$("phones").className = "status" + (s.phones ? " ok" : "");
+		const box = $("qrbox");
+		const key = s.links.map((l) => l.url).join("|");
+		if (box.dataset.key === key) return;
+		box.dataset.key = key;
+		box.innerHTML = "";
+		if (!s.links.length) { box.textContent = "Keine Netzwerkadresse gefunden."; return; }
+		const [first, ...rest] = s.links;
+		const qr = document.createElement("div"); qr.className = "qr"; qr.innerHTML = first.svg;
+		const link = document.createElement("div"); link.className = "link"; link.textContent = first.url;
+		box.append(qr, link);
+		if (rest.length) {
+			const d = document.createElement("details"); d.className = "others";
+			const sum = document.createElement("summary"); sum.textContent = "Andere Netzwerkadressen";
+			d.appendChild(sum);
+			for (const l of rest) {
+				const q = document.createElement("div"); q.className = "qr"; q.style.width = q.style.height = "150px"; q.innerHTML = l.svg;
+				const t = document.createElement("div"); t.className = "link"; t.textContent = l.url;
+				d.append(q, t);
+			}
+			box.appendChild(d);
+		}
+	}
+
+	function applyState(s, overwriteForm) {
+		max = s.max;
+		saved = { rows: s.rows, columns: s.columns, name: s.name };
+		$("title").textContent = s.name;
+		if (overwriteForm) {
+			$("rows").value = s.rows; $("columns").value = s.columns; $("name").value = s.name;
+			$("rows").max = $("columns").max = s.max;
+		}
+		renderConnection(s);
+		update();
+	}
+
+	function message(text, ok) {
+		$("msg").textContent = text;
+		$("msg").className = "msg " + (ok ? "ok" : "err");
+		if (ok) setTimeout(() => { if ($("msg").textContent === text) $("msg").textContent = ""; }, 3000);
+	}
+
+	$("save").onclick = async () => {
+		const cur = current();
+		if (!cur.rows || !cur.columns) return message(`Bitte Werte zwischen 1 und ${max} eingeben.`, false);
+		$("save").disabled = true;
+		try {
+			applyState(await api("/api/settings", cur), true);
+			message("Gespeichert – Handy und OpenDeck sind aktualisiert.", true);
+		} catch (e) { message(e.message, false); update(); }
+	};
+
+	$("token").onclick = async () => {
+		if (!confirm("Neuen Zugangscode erzeugen? Alle Handys werden getrennt und müssen den neuen QR-Code scannen.")) return;
+		try { applyState(await api("/api/token", {}), false); } catch (e) { alert(e.message); }
+	};
+
+	["rows", "columns", "name"].forEach((id) => $(id).addEventListener("input", update));
+
+	renderPresets();
+	api("/api/state").then((s) => applyState(s, true)).catch((e) => message(e.message, false));
+	setInterval(() => api("/api/state").then((s) => applyState(s, false)).catch(() => {}), 3000);
+})();
+</script>
+</body>
+</html>

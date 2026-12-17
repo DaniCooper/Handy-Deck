@@ -11,15 +11,29 @@ const os = require("os");
 const crypto = require("crypto");
 const qrcode = require("./lib/qrcode.js");
 
-const DEVICE_ID = "hd-handydeck";
 const CONFIG_PATH = path.join(__dirname, "config.json");
-const PAGE_PATH = path.join(__dirname, "web", "index.html");
+const DECK_PAGE = path.join(__dirname, "web", "index.html");
+const SETTINGS_PAGE = path.join(__dirname, "web", "settings.html");
+const MAX_SIZE = 16;
 
 function log(...args) {
 	console.log(new Date().toISOString().slice(11, 19), ...args);
 }
 
 // ---------- Konfiguration ----------
+const clamp = (v, min, max, def) => {
+	const n = parseInt(v, 10);
+	return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
+};
+
+function cleanName(v) {
+	return typeof v === "string" && v.trim() ? v.trim().slice(0, 40) : "Handy-Deck";
+}
+
+function newToken() {
+	return crypto.randomBytes(6).toString("hex");
+}
+
 function loadConfig() {
 	let cfg = {};
 	try {
@@ -27,16 +41,12 @@ function loadConfig() {
 	} catch (e) {
 		log("config.json nicht lesbar, nutze Standardwerte:", e.message);
 	}
-	const clamp = (v, min, max, def) => {
-		const n = parseInt(v, 10);
-		return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
-	};
-	cfg.name = typeof cfg.name === "string" && cfg.name.trim() ? cfg.name.trim() : "Handy-Deck";
-	cfg.rows = clamp(cfg.rows, 1, 16, 4);
-	cfg.columns = clamp(cfg.columns, 1, 16, 6);
+	cfg.name = cleanName(cfg.name);
+	cfg.rows = clamp(cfg.rows, 1, MAX_SIZE, 4);
+	cfg.columns = clamp(cfg.columns, 1, MAX_SIZE, 6);
 	cfg.port = clamp(cfg.port, 1024, 65535, 8765);
 	if (typeof cfg.token !== "string" || !/^[A-Za-z0-9]{6,64}$/.test(cfg.token)) {
-		cfg.token = crypto.randomBytes(6).toString("hex");
+		cfg.token = newToken();
 		saveConfig(cfg);
 	}
 	return cfg;
@@ -51,12 +61,18 @@ function saveConfig(cfg) {
 }
 
 const config = loadConfig();
-const keyCount = config.rows * config.columns;
 
-// ---------- Zustand ----------
-const images = new Array(keyCount).fill(null); // data:-URLs je Taste
+// ---------- Gerätezustand ----------
+// Jede Größe bekommt eine eigene Geräte-ID. So behält OpenDeck für jede Größe
+// eigene Profile, und beim Umschalten geht keine Tastenbelegung verloren.
+const deviceIdFor = (rows, columns) => `hd-${rows}x${columns}`;
+
+let deviceId = null; // aktuell bei OpenDeck angemeldet
+let images = [];
 let brightness = 100;
-const phones = new Set(); // verbundene Handy-Sockets
+const phones = new Set();
+
+const keyCount = () => config.rows * config.columns;
 
 // ---------- Links & QR-Codes ----------
 function lanAddresses() {
@@ -101,54 +117,12 @@ function qrAscii(text) {
 		let line = "";
 		for (let c = -q; c < n + q; c++) {
 			const top = dark(r, c), bottom = dark(r + 1, c);
-			// Helle Schrift auf dunklem Terminal: dunkle Module = Leerzeichen
+			// Für dunkle Terminals: dunkle Module als Leerzeichen
 			line += top && bottom ? " " : top ? "▄" : bottom ? "▀" : "█";
 		}
 		lines.push(line);
 	}
 	return lines.join("\n");
-}
-
-function escapeHtml(t) {
-	return t.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
-}
-
-function qrPage() {
-	const links = phoneLinks();
-	const blocks = links.length
-		? links
-				.map(
-					(l, i) => `<section${i ? ' class="alt"' : ""}>
-	<div class="qr">${qrSvg(l)}</div>
-	<p class="link">${escapeHtml(l)}</p>
-</section>`
-				)
-				.join("\n")
-		: "<p>Keine Netzwerkadresse gefunden – ist der PC mit dem Netzwerk verbunden?</p>";
-	return `<!DOCTYPE html>
-<html lang="de"><head><meta charset="utf-8"><meta http-equiv="refresh" content="5">
-<title>${escapeHtml(config.name)} – Handy verbinden</title>
-<style>
-body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#111;color:#ddd;font-family:system-ui,sans-serif;text-align:center}
-h1{margin:0;font-size:24px}
-.qr{width:300px;height:300px;margin:0 auto;border-radius:12px;overflow:hidden}
-.qr svg{width:100%;height:100%;display:block}
-.link{font-family:monospace;font-size:14px;color:#aaa;user-select:all}
-.alt .qr{width:160px;height:160px;opacity:.75}
-.hint{max-width:440px;color:#999;font-size:14px;line-height:1.5}
-.ok{color:#7ddc9b}
-</style></head><body>
-<h1>${escapeHtml(config.name)} verbinden</h1>
-<p class="${phones.size ? "ok" : "hint"}">${phones.size ? `${phones.size} Handy${phones.size > 1 ? "s" : ""} verbunden ✓` : "Noch kein Handy verbunden."}</p>
-${blocks}
-<p class="hint">QR-Code mit der Handy-Kamera scannen und den Link in Chrome öffnen. Dann über ⋮ → „Zum Startbildschirm hinzufügen“ ablegen.${links.length > 1 ? " Der große Code ist die wahrscheinlichste Heimnetz-Adresse." : ""}</p>
-<p class="hint">Diese Seite ist nur am PC erreichbar: <code>http://localhost:${config.port}/qr</code></p>
-</body></html>`;
-}
-
-function isLocalRequest(req) {
-	const a = req.socket.remoteAddress || "";
-	return a === "127.0.0.1" || a === "::1" || a === "::ffff:127.0.0.1";
 }
 
 // ---------- Verbindung zu OpenDeck ----------
@@ -168,37 +142,44 @@ if (!args.port || !args.pluginUUID) {
 
 let openDeckReady = false;
 let serverReady = false;
-
-// Beim allerersten Start die QR-Seite automatisch im Browser öffnen
-function maybeShowQrOnFirstStart() {
-	if (!openDeckReady || !serverReady || config.qrShown) return;
-	sendToOpenDeck({ event: "openUrl", payload: { url: `http://localhost:${config.port}/qr` } });
-	config.qrShown = true;
-	saveConfig(config);
-}
-
 const openDeck = new WebSocket(`ws://127.0.0.1:${args.port}`);
 
 function sendToOpenDeck(obj) {
 	if (openDeck.readyState === WebSocket.OPEN) openDeck.send(JSON.stringify(obj));
 }
 
-openDeck.addEventListener("open", () => {
-	sendToOpenDeck({ event: args.registerEvent || "registerPlugin", uuid: args.pluginUUID });
+function registerDevice() {
+	if (deviceId) sendToOpenDeck({ event: "deregisterDevice", payload: deviceId });
+	deviceId = deviceIdFor(config.rows, config.columns);
+	images = new Array(keyCount()).fill(null);
 	sendToOpenDeck({
 		event: "registerDevice",
-		payload: {
-			id: DEVICE_ID,
-			name: config.name,
-			rows: config.rows,
-			columns: config.columns,
-			encoders: 0,
-			type: 7,
-		},
+		payload: { id: deviceId, name: config.name, rows: config.rows, columns: config.columns, encoders: 0, type: 7 },
 	});
-	log(`Gerät „${config.name}“ mit ${config.rows}×${config.columns} Tasten bei OpenDeck angemeldet.`);
+	log(`Gerät „${config.name}“ (${config.rows}×${config.columns}, ${deviceId}) bei OpenDeck angemeldet.`);
+}
+
+function settingsUrl() {
+	return `http://localhost:${config.port}/settings`;
+}
+
+function openSettings() {
+	sendToOpenDeck({ event: "openUrl", payload: { url: settingsUrl() } });
+}
+
+// Beim allerersten Start die Einstellungsseite mit QR-Code automatisch öffnen
+function maybeShowOnFirstStart() {
+	if (!openDeckReady || !serverReady || config.qrShown) return;
+	openSettings();
+	config.qrShown = true;
+	saveConfig(config);
+}
+
+openDeck.addEventListener("open", () => {
+	sendToOpenDeck({ event: args.registerEvent || "registerPlugin", uuid: args.pluginUUID });
+	registerDevice();
 	openDeckReady = true;
-	maybeShowQrOnFirstStart();
+	maybeShowOnFirstStart();
 });
 
 openDeck.addEventListener("message", (msg) => {
@@ -208,13 +189,18 @@ openDeck.addEventListener("message", (msg) => {
 	} catch {
 		return;
 	}
-	if (data.device && data.device !== DEVICE_ID) return;
+
+	if (data.event === "showSettingsInterface") {
+		openSettings();
+		return;
+	}
+	if (data.device !== deviceId) return;
 
 	if (data.event === "setImage") {
 		if (data.position === null || data.position === undefined) {
 			images.fill(null);
 			broadcast({ t: "clear" });
-		} else if (data.position < keyCount && (!data.controller || data.controller === "Keypad")) {
+		} else if (data.position < keyCount() && (!data.controller || data.controller === "Keypad")) {
 			images[data.position] = data.image || null;
 			broadcast({ t: "img", p: data.position, i: images[data.position] });
 		}
@@ -234,8 +220,38 @@ openDeck.addEventListener("error", (e) => {
 });
 
 function pressKey(position, down) {
-	if (!Number.isInteger(position) || position < 0 || position >= keyCount) return;
-	sendToOpenDeck({ event: down ? "keyDown" : "keyUp", payload: { device: DEVICE_ID, position } });
+	if (!deviceId || !Number.isInteger(position) || position < 0 || position >= keyCount()) return;
+	sendToOpenDeck({ event: down ? "keyDown" : "keyUp", payload: { device: deviceId, position } });
+}
+
+// ---------- Einstellungen ändern ----------
+function applySettings({ rows, columns, name }) {
+	const newRows = clamp(rows, 1, MAX_SIZE, config.rows);
+	const newCols = clamp(columns, 1, MAX_SIZE, config.columns);
+	const newName = name === undefined ? config.name : cleanName(name);
+	const sizeChanged = newRows !== config.rows || newCols !== config.columns;
+	const nameChanged = newName !== config.name;
+	if (!sizeChanged && !nameChanged) return;
+
+	releaseAllKeys();
+	config.rows = newRows;
+	config.columns = newCols;
+	config.name = newName;
+	saveConfig(config);
+	registerDevice();
+	broadcast(fullState());
+	sendToOpenDeck({ event: "rerenderImages", payload: deviceId });
+}
+
+function regenerateToken() {
+	config.token = newToken();
+	saveConfig(config);
+	// Alle Handys trennen – sie brauchen den neuen Link
+	for (const s of [...phones]) {
+		wsSend(s, { t: "revoked" });
+		s.end();
+	}
+	log("Neuer Zugangscode erzeugt. Alle Handys wurden getrennt.");
 }
 
 // ---------- Minimaler WebSocket-Server fürs Handy (RFC 6455) ----------
@@ -273,20 +289,30 @@ function fullState() {
 	return { t: "state", name: config.name, rows: config.rows, columns: config.columns, images, bright: brightness };
 }
 
+const pressedBySocket = new Map();
+
+function releaseAllKeys() {
+	for (const pressed of pressedBySocket.values()) {
+		for (const p of pressed) pressKey(p, false);
+		pressed.clear();
+	}
+}
+
 function handlePhoneSocket(socket) {
 	let buffer = Buffer.alloc(0);
 	let fragments = [];
 	const pressed = new Set();
+	pressedBySocket.set(socket, pressed);
 
 	phones.add(socket);
 	log(`Handy verbunden (${phones.size} aktiv).`);
 	wsSend(socket, fullState());
-	// Aktuelle Bilder von OpenDeck neu anfordern, falls noch keine vorliegen
-	sendToOpenDeck({ event: "rerenderImages", payload: DEVICE_ID });
+	sendToOpenDeck({ event: "rerenderImages", payload: deviceId });
 
 	const cleanup = () => {
 		if (!phones.delete(socket)) return;
 		for (const p of pressed) pressKey(p, false); // keine „hängenden“ Tasten
+		pressedBySocket.delete(socket);
 		log(`Handy getrennt (${phones.size} aktiv).`);
 	};
 
@@ -351,47 +377,125 @@ function handlePhoneSocket(socket) {
 }
 
 // ---------- HTTP-Server ----------
-const manifestJson = JSON.stringify({
-	name: config.name,
-	short_name: config.name,
-	start_url: `/?t=${config.token}`,
-	display: "fullscreen",
-	orientation: "landscape",
-	background_color: "#000000",
-	theme_color: "#000000",
-	icons: [{ src: "/icon.png", sizes: "144x144", type: "image/png" }],
-});
+// Einstellungen sind nur vom PC selbst erreichbar. Zusätzlich schützen Host-Prüfung
+// (gegen DNS-Rebinding) und ein Sitzungsschlüssel (gegen fremde Webseiten im Browser).
+const CSRF = crypto.randomBytes(16).toString("hex");
+
+function isLocalRequest(req) {
+	const a = req.socket.remoteAddress || "";
+	const fromLoopback = a === "127.0.0.1" || a === "::1" || a === "::ffff:127.0.0.1";
+	const host = (req.headers.host || "").toLowerCase();
+	const okHost = host === `localhost:${config.port}` || host === `127.0.0.1:${config.port}`;
+	return fromLoopback && okHost;
+}
 
 function tokenOk(url) {
 	return url.searchParams.get("t") === config.token;
 }
 
-const server = http.createServer((req, res) => {
+function sendJson(res, status, obj) {
+	res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+	res.end(JSON.stringify(obj));
+}
+
+function readBody(req, limit = 10_000) {
+	return new Promise((resolve, reject) => {
+		let size = 0;
+		const chunks = [];
+		req.on("data", (c) => {
+			size += c.length;
+			if (size > limit) {
+				reject(new Error("zu groß"));
+				req.destroy();
+			} else chunks.push(c);
+		});
+		req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+		req.on("error", reject);
+	});
+}
+
+function settingsState() {
+	const links = phoneLinks();
+	return {
+		name: config.name,
+		rows: config.rows,
+		columns: config.columns,
+		max: MAX_SIZE,
+		port: config.port,
+		phones: phones.size,
+		links: links.map((l) => ({ url: l, svg: qrSvg(l) })),
+	};
+}
+
+const server = http.createServer(async (req, res) => {
 	const url = new URL(req.url, "http://x");
+
+	// --- Handy-Oberfläche ---
 	if (url.pathname === "/") {
 		if (!tokenOk(url)) {
 			res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
-			return res.end("Falscher oder fehlender Zugangscode. Nutze den Link aus dem Plugin-Log.");
+			return res.end("Falscher oder fehlender Zugangscode. Scanne den QR-Code in den Plugin-Einstellungen neu.");
 		}
 		res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-		return fs.createReadStream(PAGE_PATH).pipe(res);
-	}
-	if (url.pathname === "/qr") {
-		if (!isLocalRequest(req)) {
-			res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
-			return res.end("Die QR-Seite ist nur am PC selbst erreichbar.");
-		}
-		res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-		return res.end(qrPage());
+		return fs.createReadStream(DECK_PAGE).pipe(res);
 	}
 	if (url.pathname === "/manifest.webmanifest") {
 		res.writeHead(200, { "Content-Type": "application/manifest+json" });
-		return res.end(manifestJson);
+		return res.end(
+			JSON.stringify({
+				name: config.name,
+				short_name: config.name,
+				start_url: `/?t=${config.token}`,
+				display: "fullscreen",
+				orientation: "landscape",
+				background_color: "#000000",
+				theme_color: "#000000",
+				icons: [{ src: "/icon.png", sizes: "144x144", type: "image/png" }],
+			})
+		);
 	}
 	if (url.pathname === "/icon.png") {
 		res.writeHead(200, { "Content-Type": "image/png" });
 		return fs.createReadStream(path.join(__dirname, "icons", "plugin@2x.png")).pipe(res);
 	}
+
+	// --- Einstellungen (nur am PC) ---
+	if (url.pathname === "/settings" || url.pathname === "/qr" || url.pathname.startsWith("/api/")) {
+		if (!isLocalRequest(req)) {
+			res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+			return res.end("Die Einstellungen sind nur am PC selbst unter http://localhost erreichbar.");
+		}
+		if (url.pathname === "/qr") {
+			res.writeHead(302, { Location: "/settings" });
+			return res.end();
+		}
+		if (url.pathname === "/settings" && req.method === "GET") {
+			res.writeHead(200, {
+				"Content-Type": "text/html; charset=utf-8",
+				"Cache-Control": "no-store",
+				"X-Frame-Options": "DENY",
+			});
+			return res.end(fs.readFileSync(SETTINGS_PAGE, "utf8").replace("__CSRF__", CSRF));
+		}
+		if (req.headers["x-handydeck-csrf"] !== CSRF) return sendJson(res, 403, { error: "Sitzung abgelaufen – Seite neu laden." });
+
+		if (url.pathname === "/api/state" && req.method === "GET") return sendJson(res, 200, settingsState());
+		if (url.pathname === "/api/settings" && req.method === "POST") {
+			try {
+				const body = JSON.parse(await readBody(req));
+				applySettings(body);
+				return sendJson(res, 200, settingsState());
+			} catch (e) {
+				return sendJson(res, 400, { error: "Ungültige Eingabe." });
+			}
+		}
+		if (url.pathname === "/api/token" && req.method === "POST") {
+			regenerateToken();
+			return sendJson(res, 200, settingsState());
+		}
+		return sendJson(res, 404, { error: "Unbekannt." });
+	}
+
 	res.writeHead(404);
 	res.end();
 });
@@ -420,12 +524,12 @@ server.on("error", (e) => {
 
 server.listen(config.port, "0.0.0.0", () => {
 	const links = phoneLinks();
-	log(`Handy-Deck läuft. QR-Code am PC: http://localhost:${config.port}/qr`);
+	log(`Handy-Deck läuft. Einstellungen und QR-Code am PC: ${settingsUrl()}`);
 	log("Oder direkt auf dem Handy öffnen:");
 	for (const l of links.length ? links : [`http://<IP-des-PCs>:${config.port}/?t=${config.token}`]) log("  " + l);
 	if (links.length) console.log("\n" + qrAscii(links[0]) + "\n");
 	serverReady = true;
-	maybeShowQrOnFirstStart();
+	maybeShowOnFirstStart();
 });
 
 process.on("SIGTERM", () => process.exit(0));

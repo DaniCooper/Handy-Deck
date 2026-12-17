@@ -1,33 +1,15 @@
 # Handy-Deck – OpenDeck-Plugin
 
 Macht jedes Handy mit Browser zu einem Stream Deck mit frei wählbarer Tastenanzahl.
-Alle Elgato-/OpenAction-Plugins in OpenDeck funktionieren darauf ganz normal.
 
-## Einstellungen (config.json)
+## Einstellungen
 
-| Feld      | Bedeutung                                  | Standard   |
-|-----------|--------------------------------------------|------------|
-| `name`    | Gerätename in OpenDeck                     | Handy-Deck |
-| `rows`    | Zeilen (1–16)                              | 4          |
-| `columns` | Spalten (1–16)                             | 6          |
-| `port`    | Port des Webservers im Heimnetz            | 8765       |
-| `token`   | Zugangscode im Link (wird automatisch erzeugt) | –      |
+In OpenDeck: **Plugins** → Zahnrad bei Handy-Deck. Dort Größe, Name, QR-Code und Zugangscode.
+Direkt erreichbar am PC unter http://localhost:8765/settings
 
-Nach einer Änderung OpenDeck neu starten.
+Jede Größe hat in OpenDeck ihre eigene Tastenbelegung.
 
-Ordner bei der Flatpak-Version:
-`~/.var/app/me.amankhanna.opendeck/config/opendeck/plugins/io.github.danicooper.handydeck.sdPlugin/`
-
-## Handy verbinden
-
-Beim ersten Start öffnet sich am PC automatisch eine Seite mit QR-Code.
-Später jederzeit wieder erreichbar unter: http://localhost:8765/qr
-(Diese Seite ist nur am PC selbst abrufbar.)
-
-Der Link steht außerdem samt QR-Code im Plugin-Log:
-`~/.var/app/me.amankhanna.opendeck/data/opendeck/logs/plugins/io.github.danicooper.handydeck.sdPlugin.log`
-
-Format: `http://<IP-des-PCs>:8765/?t=<token>`
+Der Port (Standard 8765) lässt sich nur in `config.json` ändern, danach OpenDeck neu starten.
 
 ## Drittsoftware
 

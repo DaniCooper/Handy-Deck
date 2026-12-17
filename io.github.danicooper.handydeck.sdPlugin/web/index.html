@@ -131,7 +131,7 @@
 		else status.classList.remove("show");
 	}
 
-	let retry = 500, retryTimer = null;
+	let retry = 500, retryTimer = null, revoked = false;
 	function connect() {
 		clearTimeout(retryTimer);
 		if (ws && ws.readyState <= 1) return;
@@ -151,12 +151,16 @@
 				setImage(m.p, m.i);
 			} else if (m.t === "clear") {
 				keys.forEach((_, i) => setImage(i, null));
+			} else if (m.t === "revoked") {
+				revoked = true;
+				showStatus("Zugangscode wurde geändert – bitte den neuen QR-Code scannen.");
 			} else if (m.t === "bright") {
 				dim.style.opacity = String((100 - m.v) / 100 * 0.85);
 			}
 		};
 		ws.onclose = () => {
 			keys.forEach((k) => k.el.classList.remove("down"));
+			if (revoked) return;
 			showStatus("Getrennt – verbinde neu …");
 			retryTimer = setTimeout(connect, retry);
 			retry = Math.min(retry * 2, 5000);
@@ -186,7 +190,7 @@
 	document.addEventListener("visibilitychange", () => {
 		if (document.visibilityState === "visible") {
 			keepAwake();
-			if (!ws || ws.readyState > 1) connect();
+			if (!revoked && (!ws || ws.readyState > 1)) connect();
 		}
 	});
 	window.addEventListener("resize", layout);
