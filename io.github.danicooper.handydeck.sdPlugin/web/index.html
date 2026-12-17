@@ -32,8 +32,8 @@
 	body.paged #deck {
 		left: calc(env(safe-area-inset-left, 0px) + var(--nav-w));
 		right: calc(env(safe-area-inset-right, 0px) + var(--nav-w));
-		bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
 	}
+	body.paged.nav-arrows #deck { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
 	:root { --nav-w: clamp(48px, 10vw, 120px); }
 	.nav {
 		position: fixed; top: 50%; transform: translateY(-50%); width: var(--side, var(--nav-w)); height: 60%;
@@ -50,12 +50,30 @@
 	.nav.down svg { transform: scale(.88); }
 	#prev { left: env(safe-area-inset-left, 0px); }
 	#next { right: env(safe-area-inset-right, 0px); }
-	body.paged .nav { display: flex; }
+	body.paged.nav-arrows .nav { display: flex; }
+	/* Seitenzahlen: links die erste, rechts die zweite Hälfte */
+	.nums {
+		position: fixed; top: 0; bottom: 0; width: var(--side, var(--nav-w));
+		display: none; flex-direction: column; align-items: center; justify-content: center; gap: var(--num-gap, 10px);
+	}
+	#numsL { left: env(safe-area-inset-left, 0px); }
+	#numsR { right: env(safe-area-inset-right, 0px); }
+	body.paged.nav-numbers .nums { display: flex; }
+	.nums b {
+		width: var(--num-size, 44px); height: var(--num-size, 44px); border-radius: 50%;
+		display: flex; align-items: center; justify-content: center;
+		font: 700 calc(var(--num-size, 44px) * .42) system-ui, sans-serif; color: #fff;
+		background: rgba(255,255,255,.12); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.35), 0 3px 8px rgba(0,0,0,.35);
+		-webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+		transition: transform 80ms ease, background 120ms;
+	}
+	.nums b.on { background: #fff; color: #111; box-shadow: 0 3px 10px rgba(0,0,0,.45); }
+	.nums b.down { transform: scale(.88); }
 	#dots {
 		position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 5px);
 		display: none; justify-content: center; gap: 7px; pointer-events: none;
 	}
-	body.paged #dots { display: flex; }
+	body.paged.nav-arrows #dots { display: flex; }
 	#dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.3); transition: background 150ms, transform 150ms; }
 	#dots i.on { background: rgba(255,255,255,.9); transform: scale(1.15); }
 	#bright { position: fixed; inset: 0; background: #000; pointer-events: none; opacity: 0; }
@@ -82,6 +100,8 @@
 <div id="prev" class="nav" aria-label="Vorherige Seite"><svg viewBox="0 0 60 100"><path d="M46 12 L14 50 L46 88"/></svg></div>
 <div id="next" class="nav" aria-label="Nächste Seite"><svg viewBox="0 0 60 100"><path d="M14 12 L46 50 L14 88"/></svg></div>
 <div id="dots"></div>
+<div id="numsL" class="nums"></div>
+<div id="numsR" class="nums"></div>
 <div id="bright"></div>
 <div id="status">Verbinde …</div>
 <div id="fs" title="Vollbild">⛶</div>
@@ -113,6 +133,12 @@
 			const navMin = Math.min(120, Math.max(48, innerWidth * 0.10)); // wie --nav-w
 			const side = Math.max(navMin, (innerWidth - gridW) / 2);
 			document.body.style.setProperty("--side", side + "px");
+			// Größe der Seitenzahlen: passend zur Randbreite und zur Anzahl pro Seite
+			const perSide = Math.max(1, Math.ceil(pages / 2));
+			const numGap = Math.max(6, Math.min(14, innerHeight * 0.02));
+			const num = Math.max(28, Math.min(64, side * 0.62, (innerHeight * 0.86 - (perSide - 1) * numGap) / perSide));
+			document.body.style.setProperty("--num-size", num + "px");
+			document.body.style.setProperty("--num-gap", numGap + "px");
 		}
 	}
 
@@ -135,6 +161,7 @@
 	function setLook(l) {
 		look = l;
 		HDLook.apply(stage, look, bgUrl);
+		if (keys.length) renderPage();
 		layout();
 	}
 
@@ -181,7 +208,37 @@
 			for (let i = 0; i < pages; i++) dots.appendChild(document.createElement("i"));
 		}
 		[...dots.children].forEach((d, i) => d.classList.toggle("on", i === page));
+		renderNumbers();
 		document.body.classList.toggle("paged", pages > 1);
+		const mode = (look && look.nav) || "arrows";
+		document.body.classList.toggle("nav-arrows", mode === "arrows");
+		document.body.classList.toggle("nav-numbers", mode === "numbers");
+	}
+
+	function renderNumbers() {
+		const L = document.getElementById("numsL"), R = document.getElementById("numsR");
+		const half = Math.ceil(pages / 2);
+		if (L.dataset.n !== String(pages)) {
+			L.innerHTML = ""; R.innerHTML = "";
+			for (let i = 0; i < pages; i++) {
+				const b = document.createElement("b");
+				b.textContent = String(i + 1);
+				b.addEventListener("pointerdown", (e) => {
+					e.preventDefault();
+					b.classList.add("down");
+					if (window.HandyDeckApp) window.HandyDeckApp.vibrate(8);
+					else if (navigator.vibrate) navigator.vibrate(8);
+					goTo(i);
+				});
+				const off = () => b.classList.remove("down");
+				b.addEventListener("pointerup", off);
+				b.addEventListener("pointercancel", off);
+				b.addEventListener("pointerleave", off);
+				(i < half ? L : R).appendChild(b);
+			}
+			L.dataset.n = String(pages);
+		}
+		[...L.children, ...R.children].forEach((b, i) => b.classList.toggle("on", i === page));
 	}
 
 	function setPages(n) {
@@ -191,12 +248,13 @@
 		relayoutSoon();
 	}
 
-	function goPage(dir) {
-		if (pages < 2) return;
-		page = (page + dir + pages) % pages;
+	function goTo(n) {
+		if (pages < 2 || n === page) return;
+		page = ((n % pages) + pages) % pages;
 		try { localStorage.setItem("hd-page", String(page)); } catch {}
 		renderPage();
 	}
+	const goPage = (dir) => goTo(page + dir);
 
 	function navButton(id, dir) {
 		const el = document.getElementById(id);

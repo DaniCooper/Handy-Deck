@@ -70,6 +70,7 @@ const APPEARANCE_DEFAULTS = {
 	gap: 10, // Abstand in % der Tastengröße
 	empty: "glass", // dark | glass | hidden
 	shadow: true,
+	nav: "arrows", // arrows | numbers – Seitenwechsel auf dem Handy
 };
 
 function cleanAppearance(a = {}, base = APPEARANCE_DEFAULTS) {
@@ -87,6 +88,7 @@ function cleanAppearance(a = {}, base = APPEARANCE_DEFAULTS) {
 		gap: clamp(a.gap, 0, 40, base.gap),
 		empty: pick(a.empty, ["dark", "glass", "hidden"], base.empty),
 		shadow: typeof a.shadow === "boolean" ? a.shadow : base.shadow,
+		nav: pick(a.nav, ["arrows", "numbers"], base.nav),
 	};
 	if (out.image && !fs.existsSync(BG_PATH)) out.image = 0;
 	if (out.bg === "image" && !out.image) out.bg = base.bg === "image" ? "gradient" : base.bg;
