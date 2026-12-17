@@ -11,7 +11,17 @@ const os = require("os");
 const crypto = require("crypto");
 const qrcode = require("./lib/qrcode.js");
 
-const CONFIG_PATH = path.join(__dirname, "config.json");
+// Die eigentliche Konfiguration liegt außerhalb des Plugin-Ordners, damit sie ein
+// Update (Neuinstallation über „Aus Datei installieren“) übersteht.
+// config.json im Plugin-Ordner enthält nur die Standardwerte.
+const DEFAULTS_PATH = path.join(__dirname, "config.json");
+const CONFIG_DIR =
+	process.platform === "win32"
+		? path.join(process.env.APPDATA || os.homedir(), "handy-deck")
+		: process.platform === "darwin"
+			? path.join(os.homedir(), "Library", "Application Support", "handy-deck")
+			: path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "handy-deck");
+const CONFIG_PATH = path.join(CONFIG_DIR, "config.json");
 const DECK_PAGE = path.join(__dirname, "web", "index.html");
 const SETTINGS_PAGE = path.join(__dirname, "web", "settings.html");
 const MAX_SIZE = 16;
@@ -34,27 +44,34 @@ function newToken() {
 	return crypto.randomBytes(6).toString("hex");
 }
 
-function loadConfig() {
-	let cfg = {};
+function readJson(file) {
 	try {
-		cfg = JSON.parse(fs.readFileSync(CONFIG_PATH, "utf8"));
-	} catch (e) {
-		log("config.json nicht lesbar, nutze Standardwerte:", e.message);
+		return JSON.parse(fs.readFileSync(file, "utf8"));
+	} catch {
+		return null;
 	}
+}
+
+function loadConfig() {
+	const defaults = readJson(DEFAULTS_PATH) || {};
+	const saved = readJson(CONFIG_PATH);
+	const cfg = saved || { ...defaults };
+	if (!saved) log(`Keine gespeicherten Einstellungen gefunden, lege ${CONFIG_PATH} an.`);
 	cfg.name = cleanName(cfg.name);
 	cfg.rows = clamp(cfg.rows, 1, MAX_SIZE, 4);
 	cfg.columns = clamp(cfg.columns, 1, MAX_SIZE, 6);
 	cfg.port = clamp(cfg.port, 1024, 65535, 8765);
-	if (typeof cfg.token !== "string" || !/^[A-Za-z0-9]{6,64}$/.test(cfg.token)) {
-		cfg.token = newToken();
-		saveConfig(cfg);
-	}
+	if (typeof cfg.token !== "string" || !/^[A-Za-z0-9]{6,64}$/.test(cfg.token)) cfg.token = newToken();
+	if (!saved) saveConfig(cfg);
 	return cfg;
 }
 
 function saveConfig(cfg) {
 	try {
-		fs.writeFileSync(CONFIG_PATH, JSON.stringify(cfg, null, 2) + "\n");
+		fs.mkdirSync(CONFIG_DIR, { recursive: true });
+		const tmp = CONFIG_PATH + ".tmp";
+		fs.writeFileSync(tmp, JSON.stringify(cfg, null, 2) + "\n", { mode: 0o600 });
+		fs.renameSync(tmp, CONFIG_PATH);
 	} catch (e) {
 		log("Konnte config.json nicht speichern:", e.message);
 	}
@@ -525,6 +542,7 @@ server.on("error", (e) => {
 server.listen(config.port, "0.0.0.0", () => {
 	const links = phoneLinks();
 	log(`Handy-Deck läuft. Einstellungen und QR-Code am PC: ${settingsUrl()}`);
+	log(`Gespeicherte Einstellungen: ${CONFIG_PATH}`);
 	log("Oder direkt auf dem Handy öffnen:");
 	for (const l of links.length ? links : [`http://<IP-des-PCs>:${config.port}/?t=${config.token}`]) log("  " + l);
 	if (links.length) console.log("\n" + qrAscii(links[0]) + "\n");

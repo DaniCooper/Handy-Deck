@@ -27,6 +27,12 @@ Alle Plugins, die in OpenDeck laufen (auch viele originale Elgato-Stream-Deck-Pl
 3. Beim ersten Start öffnet sich am PC die Einstellungsseite mit QR-Code. Mit dem Handy scannen und den Link im Browser öffnen.
 4. In OpenDeck erscheint das Gerät „Handy-Deck“. Dort Aktionen auf die Tasten ziehen.
 
+### Update
+
+Neue Version einfach wieder über **Plugins → Aus Datei installieren** einspielen – vorher nichts löschen. OpenDeck ersetzt das Plugin, Tastenbelegung und Einstellungen bleiben erhalten.
+
+### Firewall
+
 Falls eine Firewall aktiv ist, muss der Port freigegeben werden, z. B. mit ufw:
 
 ```sh
@@ -42,7 +48,13 @@ In OpenDeck unter **Plugins** auf das Zahnrad bei Handy-Deck klicken. Es öffnet
 - QR-Code zum Verbinden und Anzeige der verbundenen Handys
 - Neuen Zugangscode erzeugen
 
-Alle Werte stehen auch in `config.json` im Plugin-Ordner. Änderungen dort werden nach einem Neustart von OpenDeck übernommen:
+Die Einstellungen werden außerhalb des Plugin-Ordners gespeichert, damit sie Updates überstehen:
+
+- Linux: `~/.config/handy-deck/config.json`
+- Windows: `%APPDATA%\handy-deck\config.json`
+- macOS: `~/Library/Application Support/handy-deck/config.json`
+
+Änderungen direkt in der Datei werden nach einem Neustart von OpenDeck übernommen. Die `config.json` im Plugin-Ordner enthält nur die Standardwerte für die erste Einrichtung.
 
 | Feld      | Bedeutung                                       | Standard   |
 |-----------|-------------------------------------------------|------------|
@@ -52,8 +64,6 @@ Alle Werte stehen auch in `config.json` im Plugin-Ordner. Änderungen dort werde
 | `port`    | Port des Webservers im Heimnetz                 | 8765       |
 | `token`   | Zugangscode im Link (wird automatisch erzeugt)  | –          |
 
-Plugin-Ordner bei der Flatpak-Version von OpenDeck:
-`~/.var/app/me.amankhanna.opendeck/config/opendeck/plugins/io.github.danicooper.handydeck.sdPlugin/`
 
 ## Aufbau
 

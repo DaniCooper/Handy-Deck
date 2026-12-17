@@ -9,7 +9,11 @@ Direkt erreichbar am PC unter http://localhost:8765/settings
 
 Jede Größe hat in OpenDeck ihre eigene Tastenbelegung.
 
-Der Port (Standard 8765) lässt sich nur in `config.json` ändern, danach OpenDeck neu starten.
+Gespeichert wird unter `~/.config/handy-deck/config.json` (Windows: `%APPDATA%\handy-deck`), damit Updates die Einstellungen nicht überschreiben. Der Port (Standard 8765) lässt sich nur dort ändern, danach OpenDeck neu starten.
+
+## Update
+
+Neue Version über **Plugins → Aus Datei installieren** einspielen, ohne vorher zu löschen.
 
 ## Drittsoftware
 
