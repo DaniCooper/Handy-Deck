@@ -56,9 +56,26 @@
 	let rows = 0, columns = 0, keys = [], ws = null, wakeLock = null, look = null;
 
 	function layout() {
-		const r = deck.getBoundingClientRect();
-		HDLook.layout(deck, rows, columns, r.width || innerWidth, r.height || innerHeight, look);
+		const w = stage.clientWidth || innerWidth;
+		const h = stage.clientHeight || innerHeight;
+		HDLook.layout(deck, rows, columns, w, h, look);
 	}
+
+	// Android meldet die neue Größe nach Drehen/Entsperren oft verzögert.
+	// Daher bei jeder Größenänderung neu rechnen und kurz danach noch einmal nachprüfen.
+	let settleTimers = [];
+	function relayoutSoon() {
+		layout();
+		requestAnimationFrame(layout);
+		settleTimers.forEach(clearTimeout);
+		settleTimers = [150, 400, 800].map((ms) => setTimeout(layout, ms));
+	}
+	if ("ResizeObserver" in window) new ResizeObserver(relayoutSoon).observe(stage);
+	window.addEventListener("resize", relayoutSoon);
+	window.addEventListener("orientationchange", relayoutSoon);
+	if (screen.orientation) screen.orientation.addEventListener("change", relayoutSoon);
+	document.addEventListener("fullscreenchange", relayoutSoon);
+	window.addEventListener("pageshow", relayoutSoon);
 
 	function setLook(l) {
 		look = l;
@@ -194,11 +211,11 @@
 	});
 	document.addEventListener("visibilitychange", () => {
 		if (document.visibilityState === "visible") {
+			relayoutSoon();
 			keepAwake();
 			if (!revoked && (!ws || ws.readyState > 1)) connect();
 		}
 	});
-	window.addEventListener("resize", layout);
 	document.addEventListener("touchmove", (e) => e.preventDefault(), { passive: false });
 
 	keepAwake();
