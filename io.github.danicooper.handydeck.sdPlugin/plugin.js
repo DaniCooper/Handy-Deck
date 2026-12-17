@@ -323,6 +323,19 @@ openDeck.addEventListener("close", () => {
 	process.exit(0);
 });
 
+// OpenDeck schickt beim Neuladen ein Close, schließt die Verbindung aber nicht selbst.
+// Der Handshake bleibt dann hängen und "close" kommt nie – deshalb den Zustand prüfen.
+let closingSince = 0;
+setInterval(() => {
+	if (openDeck.readyState === WebSocket.CLOSING || openDeck.readyState === WebSocket.CLOSED) {
+		if (!closingSince) closingSince = Date.now();
+		else if (Date.now() - closingSince > 800) {
+			log("Verbindung zu OpenDeck geschlossen – Plugin wird beendet.");
+			process.exit(0);
+		}
+	} else closingSince = 0;
+}, 500).unref();
+
 openDeck.addEventListener("error", (e) => {
 	log("Fehler in der Verbindung zu OpenDeck:", e.message || e);
 });
@@ -661,6 +674,17 @@ function settingsState() {
 const server = http.createServer(async (req, res) => {
 	const url = new URL(req.url, "http://x");
 
+	// --- Übergabe an eine neuere Instanz (nur vom PC selbst, mit Zugangscode) ---
+	if (url.pathname === "/internal/handover") {
+		if (req.method !== "POST" || !isLoopback(req) || req.headers["x-handydeck-handover"] !== config.token) {
+			res.writeHead(403);
+			return res.end();
+		}
+		res.writeHead(200);
+		res.end();
+		return shutdownForHandover();
+	}
+
 	// --- Handy-Oberfläche ---
 	if (url.pathname === "/") {
 		if (!tokenOk(url)) {
@@ -819,11 +843,74 @@ server.on("upgrade", (req, socket) => {
 	handlePhoneSocket(socket);
 });
 
-server.on("error", (e) => {
-	log(`Webserver konnte nicht starten (Port ${config.port}):`, e.message);
+// ---------- Übergabe an eine neuere Instanz ----------
+// Bei der Flatpak-Version beendet OpenDeck beim Neuladen nur den Vermittler (flatpak-spawn),
+// nicht dieses Programm. Die neue Instanz bittet die alte deshalb, sich zu beenden.
+
+function isLoopback(req) {
+	const a = req.socket.remoteAddress || "";
+	return a === "127.0.0.1" || a === "::1" || a === "::ffff:127.0.0.1";
+}
+
+function shutdownForHandover() {
+	log("Neuere Instanz übernimmt – diese Instanz wird beendet.");
+	server.close();
+	for (const s of [...phones]) s.destroy(); // Handys verbinden sich gleich mit der neuen Instanz
+	try {
+		openDeck.close();
+	} catch {}
+	setTimeout(() => process.exit(0), 300);
+}
+
+function requestHandover() {
+	return new Promise((resolve) => {
+		const req = http.request(
+			{
+				host: "127.0.0.1",
+				port: config.port,
+				path: "/internal/handover",
+				method: "POST",
+				headers: { "X-HandyDeck-Handover": config.token },
+				timeout: 2000,
+			},
+			(res) => {
+				res.resume();
+				resolve(res.statusCode === 200);
+			}
+		);
+		req.on("error", () => resolve(false));
+		req.on("timeout", () => {
+			req.destroy();
+			resolve(false);
+		});
+		req.end();
+	});
+}
+
+let listenAttempts = 0;
+let handoverAsked = false;
+
+function startServer() {
+	listenAttempts++;
+	server.listen(config.port, "0.0.0.0");
+}
+
+server.on("error", async (e) => {
+	if (e.code !== "EADDRINUSE") {
+		log(`Webserver konnte nicht starten (Port ${config.port}):`, e.message);
+		return;
+	}
+	if (!handoverAsked) {
+		handoverAsked = true;
+		const ok = await requestHandover();
+		log(ok ? "Ältere Instanz läuft noch – sie wird beendet, übernehme Port …"
+			: `Port ${config.port} ist belegt. Läuft noch eine alte Handy-Deck-Version, OpenDeck einmal neu starten.`);
+	}
+	// Erneut versuchen: anfangs schnell, danach alle 5 Sekunden
+	setTimeout(startServer, listenAttempts < 20 ? 250 : 5000);
 });
 
-server.listen(config.port, "0.0.0.0", () => {
+server.on("listening", () => {
 	const links = phoneLinks();
 	log(`Handy-Deck läuft. Einstellungen und QR-Code am PC: ${settingsUrl()}`);
 	log(`Gespeicherte Einstellungen: ${CONFIG_PATH}`);
@@ -833,5 +920,6 @@ server.listen(config.port, "0.0.0.0", () => {
 	serverReady = true;
 	maybeShowOnFirstStart();
 });
+startServer();
 
 process.on("SIGTERM", () => process.exit(0));
