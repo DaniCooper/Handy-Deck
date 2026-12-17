@@ -86,6 +86,28 @@
 	.theme { width: 46px; height: 30px; border-radius: 8px; border: 2px solid transparent; cursor: pointer; padding: 0; }
 	.theme:hover { border-color: #666; }
 	.uploadrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+	.pagelist { display: grid; gap: 10px; }
+	.prow { display: grid; grid-template-columns: 28px 52px 1fr; gap: 12px; align-items: center; }
+	.prow .no { color: var(--muted); font-size: 13px; text-align: right; }
+	.picon {
+		width: 52px; height: 52px; border-radius: 50%; border: 1px dashed #4a4a4a; background: #181818;
+		display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 24px; color: var(--muted);
+		overflow: hidden; padding: 0;
+	}
+	.picon:hover { border-color: var(--accent); }
+	.picon.set { border-style: solid; border-color: #3a3a3a; background: #262626; }
+	.picon img { width: 70%; height: 70%; object-fit: contain; }
+	.prow input[type=text] { width: 100%; }
+	#pop {
+		position: absolute; z-index: 10; width: 300px; background: #262626; border: 1px solid #3a3a3a; border-radius: 12px;
+		padding: 12px; box-shadow: 0 12px 30px rgba(0,0,0,.5); display: none;
+	}
+	#pop.show { display: block; }
+	#pop .emojis { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin-bottom: 10px; }
+	#pop .emojis button { font-size: 20px; background: none; border: 0; border-radius: 6px; padding: 4px 0; cursor: pointer; }
+	#pop .emojis button:hover { background: #3a3a3a; }
+	#pop .row { margin-top: 8px; }
+	#pop input[type=text] { width: 90px; }
 	@media (max-width: 760px) { main { grid-template-columns: 1fr; } .look { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -140,6 +162,12 @@
 		</div>
 		<p class="note">Trennt alle verbundenen Handys. Danach muss jedes Handy den neuen QR-Code scannen.</p>
 	</section>
+	<section class="wide" id="pagesection">
+		<h2>Seiten</h2>
+		<p class="note" id="pagesnote" style="margin-top:0"></p>
+		<div class="pagelist" id="pagelist"></div>
+	</section>
+
 	<section class="wide">
 		<h2>Aussehen auf dem Handy</h2>
 		<div class="look">
@@ -214,6 +242,18 @@
 		</div>
 	</section>
 </main>
+<div id="pop">
+	<div class="emojis" id="emojis"></div>
+	<div class="row">
+		<input type="text" id="ownemoji" placeholder="Emoji" maxlength="16">
+		<button class="secondary" id="useemoji">Übernehmen</button>
+	</div>
+	<div class="row">
+		<button class="secondary" id="pickicon">Bild hochladen …</button>
+		<button class="secondary" id="rmicon">Entfernen</button>
+		<input type="file" id="iconfile" accept="image/*" hidden>
+	</div>
+</div>
 
 <script src="/look.js"></script>
 <script>
@@ -355,6 +395,9 @@
 		renderConnection(s);
 		update();
 		if (!look || overwriteForm) { look = s.look; renderLookControls(); }
+		pagesCount = s.pages || 1;
+		if (s.pageMeta) pageMeta = s.pageMeta;
+		renderPages(overwriteForm);
 		renderPreview();
 	}
 
@@ -509,6 +552,118 @@
 		catch (e) { message(e.message, false); }
 	};
 	window.addEventListener("resize", renderPreview);
+
+	// ---------- Seiten: Icon und Name ----------
+	const EMOJIS = ["🔊","🎵","🎶","🎙️","🎧","🎮","🕹️","🎬","📹","📷","💡","🏠","🌡️","🔌","⚙️","💻",
+		"🖥️","⌨️","📁","🌐","💬","📞","⭐","❤️","🔥","⚡","🚀","🛠️","📊","🎨","🎉","😀"];
+	let pageMeta = [];
+	let pagesCount = 1;
+	let popPage = -1;
+	const nameTimers = {};
+
+	function iconHtml(i, m) {
+		if (m.image) return `<img src="/api/pageicon?p=${i}&v=${m.image}" alt="">`;
+		if (m.emoji) return m.emoji.replace(/[<>&]/g, "");
+		return "+";
+	}
+
+	function renderPages(force) {
+		const list = $("pagelist");
+		$("pagesnote").textContent = pagesCount > 1
+			? "Icon und Name für jede Seite. Auf dem Handy erscheint das Icon statt der Seitenzahl (bei „Seitenwechsel: Seitenzahlen“), der Name wird beim Wechseln kurz eingeblendet."
+			: "Stell oben bei „Größe“ mehr als eine Seite ein, um Seiten mit Icons und Namen zu versehen.";
+		if (!force && list.childElementCount === pagesCount && list.dataset.sig === JSON.stringify(pageMeta.slice(0, pagesCount).map((m) => [m.emoji, m.image]))) return;
+		list.dataset.sig = JSON.stringify(pageMeta.slice(0, pagesCount).map((m) => [m.emoji, m.image]));
+		const focused = document.activeElement && document.activeElement.dataset.page;
+		list.innerHTML = "";
+		if (pagesCount < 2) return;
+		for (let i = 0; i < pagesCount; i++) {
+			const m = pageMeta[i] || { name: "", emoji: "", image: 0 };
+			const row = document.createElement("div");
+			row.className = "prow";
+			const no = document.createElement("div"); no.className = "no"; no.textContent = i + 1;
+			const btn = document.createElement("button");
+			btn.className = "picon" + (m.emoji || m.image ? " set" : "");
+			btn.title = "Icon wählen";
+			btn.innerHTML = iconHtml(i, m);
+			btn.onclick = (e) => { e.stopPropagation(); openPop(i, btn); };
+			const name = document.createElement("input");
+			name.type = "text"; name.maxLength = 24; name.placeholder = `Seite ${i + 1}`;
+			name.value = m.name; name.dataset.page = i;
+			name.oninput = () => {
+				clearTimeout(nameTimers[i]);
+				nameTimers[i] = setTimeout(() => savePage({ page: i, name: name.value }), 300);
+			};
+			row.append(no, btn, name);
+			list.appendChild(row);
+			if (focused === String(i)) name.focus();
+		}
+	}
+
+	async function savePage(body) {
+		try { const st = await api("/api/pagemeta", body); pageMeta = st.pageMeta; renderPages(); }
+		catch (e) { message(e.message, false); }
+	}
+
+	function openPop(i, anchor) {
+		popPage = i;
+		const pop = $("pop"), r = anchor.getBoundingClientRect();
+		pop.style.left = Math.min(window.scrollX + r.left, window.scrollX + innerWidth - 320) + "px";
+		pop.style.top = (window.scrollY + r.bottom + 8) + "px";
+		$("ownemoji").value = pageMeta[i] && pageMeta[i].emoji || "";
+		$("rmicon").classList.toggle("hidden", !(pageMeta[i] && (pageMeta[i].emoji || pageMeta[i].image)));
+		pop.classList.add("show");
+	}
+	function closePop() { $("pop").classList.remove("show"); popPage = -1; }
+	document.addEventListener("click", (e) => { if (!$("pop").contains(e.target)) closePop(); });
+	document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePop(); });
+
+	for (const em of EMOJIS) {
+		const b = document.createElement("button");
+		b.textContent = em;
+		b.onclick = () => { const i = popPage; closePop(); removeImageThen(i, { emoji: em }); };
+		$("emojis").appendChild(b);
+	}
+	$("useemoji").onclick = () => { const i = popPage; const v = $("ownemoji").value; closePop(); removeImageThen(i, { emoji: v }); };
+	$("ownemoji").onkeydown = (e) => { if (e.key === "Enter") $("useemoji").click(); };
+
+	// Emoji ersetzt ein eventuell vorhandenes Bild
+	async function removeImageThen(i, changes) {
+		if (i < 0) return;
+		if (pageMeta[i] && pageMeta[i].image) {
+			try { await api("/api/pageicon/remove", { page: i }); } catch {}
+		}
+		savePage({ page: i, ...changes });
+	}
+
+	$("rmicon").onclick = async () => {
+		const i = popPage; closePop();
+		try { const st = await api("/api/pageicon/remove", { page: i }); pageMeta = st.pageMeta; renderPages(true); }
+		catch (e) { message(e.message, false); }
+	};
+	$("pickicon").onclick = () => $("iconfile").click();
+	$("iconfile").onchange = async () => {
+		const f = $("iconfile").files[0];
+		$("iconfile").value = "";
+		const i = popPage; closePop();
+		if (!f || i < 0) return;
+		try {
+			// auf 128×128 einpassen, Transparenz bleibt erhalten
+			const url = URL.createObjectURL(f);
+			const img = new Image();
+			await new Promise((ok, fail) => { img.onload = ok; img.onerror = () => fail(new Error("Bild nicht lesbar")); img.src = url; });
+			const c = document.createElement("canvas"); c.width = c.height = 128;
+			const sc = Math.min(128 / img.naturalWidth, 128 / img.naturalHeight);
+			const w = img.naturalWidth * sc, h = img.naturalHeight * sc;
+			c.getContext("2d").drawImage(img, (128 - w) / 2, (128 - h) / 2, w, h);
+			URL.revokeObjectURL(url);
+			const blob = await new Promise((ok) => c.toBlob(ok, "image/png"));
+			const res = await fetch(`/api/pageicon?p=${i}`, { method: "POST", headers: { "X-HandyDeck-CSRF": CSRF, "Content-Type": "image/png" }, body: blob });
+			const data = await res.json();
+			if (!res.ok) throw new Error(data.error || "Fehler");
+			pageMeta = data.pageMeta; renderPages(true);
+		} catch (e) { message(e.message, false); }
+	};
 
 	renderPresets();
 	api("/api/state").then((s) => applyState(s, true)).catch((e) => message(e.message, false));

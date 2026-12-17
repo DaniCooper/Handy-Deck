@@ -95,6 +95,25 @@ function cleanAppearance(a = {}, base = APPEARANCE_DEFAULTS) {
 	return out;
 }
 
+// ---------- Seiten: Name und Icon ----------
+const PAGE_ICON_DIR = path.join(CONFIG_DIR, "page-icons");
+const pageIconPath = (i) => path.join(PAGE_ICON_DIR, `${i}.png`);
+
+function cleanPageMeta(list) {
+	const out = [];
+	for (let i = 0; i < MAX_PAGES; i++) {
+		const m = (Array.isArray(list) && list[i]) || {};
+		const name = typeof m.name === "string" ? m.name.trim().slice(0, 24) : "";
+		// Emoji/kurzer Text: höchstens 4 Zeichen (Graphem-Cluster), keine Steuerzeichen
+		let emoji = typeof m.emoji === "string" ? m.emoji.replace(/[\u0000-\u001f<>]/g, "").trim() : "";
+		emoji = [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(emoji)].slice(0, 4).map((g) => g.segment).join("");
+		let image = Number.isFinite(m.image) && m.image > 0 ? m.image : 0;
+		if (image && !fs.existsSync(pageIconPath(i))) image = 0;
+		out.push({ name, emoji, image });
+	}
+	return out;
+}
+
 function readJson(file) {
 	try {
 		return JSON.parse(fs.readFileSync(file, "utf8"));
@@ -114,6 +133,7 @@ function loadConfig() {
 	cfg.pages = clamp(cfg.pages, 1, maxPagesFor(cfg.rows, cfg.columns), 1);
 	cfg.port = clamp(cfg.port, 1024, 65535, 8765);
 	cfg.appearance = cleanAppearance(cfg.appearance);
+	cfg.pageMeta = cleanPageMeta(cfg.pageMeta);
 	let changed = !saved;
 	if (typeof cfg.token !== "string" || !/^[A-Za-z0-9]{6,64}$/.test(cfg.token)) {
 		cfg.token = newToken();
@@ -373,6 +393,59 @@ function sendBackground(res) {
 	fs.createReadStream(BG_PATH).pipe(res);
 }
 
+function broadcastPageMeta() {
+	broadcast({ t: "pagemeta", meta: config.pageMeta });
+}
+
+function setPageMeta({ page, name, emoji }) {
+	const i = clamp(page, 0, MAX_PAGES - 1, -1);
+	if (i < 0) throw new Error("Seite fehlt");
+	const next = config.pageMeta.map((m) => ({ ...m }));
+	if (name !== undefined) next[i].name = name;
+	if (emoji !== undefined) next[i].emoji = emoji;
+	config.pageMeta = cleanPageMeta(next);
+	saveConfig(config);
+	broadcastPageMeta();
+}
+
+function isPng(buf) {
+	return buf.length > 8 && buf.readUInt32BE(0) === 0x89504e47 && buf.readUInt32BE(4) === 0x0d0a1a0a;
+}
+
+function savePageIcon(i, buf) {
+	if (!isPng(buf)) throw new Error("Kein PNG");
+	fs.mkdirSync(PAGE_ICON_DIR, { recursive: true });
+	const tmp = pageIconPath(i) + ".tmp";
+	fs.writeFileSync(tmp, buf, { mode: 0o600 });
+	fs.renameSync(tmp, pageIconPath(i));
+	const next = config.pageMeta.map((m) => ({ ...m }));
+	next[i].image = Date.now();
+	config.pageMeta = cleanPageMeta(next);
+	saveConfig(config);
+	broadcastPageMeta();
+}
+
+function removePageIcon(i) {
+	try {
+		fs.unlinkSync(pageIconPath(i));
+	} catch {}
+	const next = config.pageMeta.map((m) => ({ ...m }));
+	next[i].image = 0;
+	next[i].emoji = "";
+	config.pageMeta = cleanPageMeta(next);
+	saveConfig(config);
+	broadcastPageMeta();
+}
+
+function sendPageIcon(res, i) {
+	if (!(i >= 0 && i < MAX_PAGES) || !config.pageMeta[i].image) {
+		res.writeHead(404);
+		return res.end();
+	}
+	res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "private, max-age=31536000, immutable" });
+	fs.createReadStream(pageIconPath(i)).pipe(res);
+}
+
 function regenerateToken() {
 	config.token = newToken();
 	saveConfig(config);
@@ -416,7 +489,7 @@ function broadcast(obj) {
 }
 
 function fullState() {
-	return { t: "state", v: VERSION, name: config.name, rows: config.rows, columns: config.columns, pages: config.pages, images, bright: brightness, look: config.appearance };
+	return { t: "state", v: VERSION, name: config.name, rows: config.rows, columns: config.columns, pages: config.pages, pageMeta: config.pageMeta, images, bright: brightness, look: config.appearance };
 }
 
 const pressedBySocket = new Map();
@@ -575,6 +648,7 @@ function settingsState() {
 		port: config.port,
 		phones: phones.size,
 		look: config.appearance,
+		pageMeta: config.pageMeta,
 		links: links.map((l) => ({ url: l, svg: qrSvg(l) })),
 		// Für die Android-App: koppelt direkt beim Scannen mit der Kamera
 		appLinks: links.map((l) => {
@@ -616,6 +690,13 @@ const server = http.createServer(async (req, res) => {
 		res.writeHead(200, { "Content-Type": `${type}; charset=utf-8`, "Cache-Control": "no-store" });
 		return fs.createReadStream(path.join(__dirname, "web", url.pathname.slice(1))).pipe(res);
 	}
+	if (url.pathname === "/pageicon") {
+		if (!tokenOk(url)) {
+			res.writeHead(403);
+			return res.end();
+		}
+		return sendPageIcon(res, parseInt(url.searchParams.get("p"), 10));
+	}
 	if (url.pathname === "/bg") {
 		if (!tokenOk(url)) {
 			res.writeHead(403);
@@ -635,6 +716,7 @@ const server = http.createServer(async (req, res) => {
 			return res.end("Die Einstellungen sind nur am PC selbst unter http://localhost erreichbar.");
 		}
 		if (url.pathname === "/api/bg" && req.method === "GET") return sendBackground(res); // Vorschau, nur lesend
+		if (url.pathname === "/api/pageicon" && req.method === "GET") return sendPageIcon(res, parseInt(url.searchParams.get("p"), 10));
 		if (url.pathname === "/qr") {
 			res.writeHead(302, { Location: "/settings" });
 			return res.end();
@@ -662,6 +744,35 @@ const server = http.createServer(async (req, res) => {
 		if (url.pathname === "/api/appearance" && req.method === "POST") {
 			try {
 				applyAppearance(JSON.parse(await readBody(req)));
+				return sendJson(res, 200, settingsState());
+			} catch {
+				return sendJson(res, 400, { error: "Ungültige Eingabe." });
+			}
+		}
+		if (url.pathname === "/api/pagemeta" && req.method === "POST") {
+			try {
+				setPageMeta(JSON.parse(await readBody(req)));
+				return sendJson(res, 200, settingsState());
+			} catch {
+				return sendJson(res, 400, { error: "Ungültige Eingabe." });
+			}
+		}
+		if (url.pathname === "/api/pageicon" && req.method === "POST") {
+			const i = clamp(url.searchParams.get("p"), 0, MAX_PAGES - 1, -1);
+			try {
+				if (i < 0) throw new Error("Seite fehlt");
+				savePageIcon(i, await readBuffer(req, 512 * 1024));
+				return sendJson(res, 200, settingsState());
+			} catch (e) {
+				return sendJson(res, 400, { error: "Bild konnte nicht gespeichert werden (" + e.message + ")." });
+			}
+		}
+		if (url.pathname === "/api/pageicon/remove" && req.method === "POST") {
+			try {
+				const { page } = JSON.parse(await readBody(req));
+				const i = clamp(page, 0, MAX_PAGES - 1, -1);
+				if (i < 0) throw new Error();
+				removePageIcon(i);
 				return sendJson(res, 200, settingsState());
 			} catch {
 				return sendJson(res, 400, { error: "Ungültige Eingabe." });

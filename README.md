@@ -110,7 +110,9 @@ Die Einstellungen (und ein eventuelles Hintergrundbild `background.jpg`) werden 
 
 Mit mehr als einer Seite wird das Gerät in OpenDeck entsprechend höher: Bei 4×6 mit 3 Seiten sind Zeilen 1–4 Seite 1, Zeilen 5–8 Seite 2 und Zeilen 9–12 Seite 3. Seiten hinzufügen lässt bestehende Belegungen unverändert; beim Entfernen gehen die Belegungen der weggefallenen Seiten verloren.
 
-Auf dem Handy blätterst du mit den Pfeilen links/rechts (am Ende geht es wieder von vorn los). Alternativ lassen sich unter *Aussehen → Seitenwechsel* **Seitenzahlen** einstellen: Alle Seitennummern stehen am Rand (links die erste, rechts die zweite Hälfte), die aktuelle ist hervorgehoben, Antippen springt direkt zur Seite. Die Aktionen **Nächste Seite** und **Vorherige Seite** (Kategorie „Handy-Deck“) lassen sich wie beim Stream Deck auf Tasten legen – gedrückt blättert nur das Handy, auf dem sie gedrückt wurden.
+Auf dem Handy blätterst du mit den Pfeilen links/rechts (am Ende geht es wieder von vorn los). Alternativ lassen sich unter *Aussehen → Seitenwechsel* **Seitenzahlen** einstellen: Alle Seitennummern stehen am Rand (links die erste, rechts die zweite Hälfte), die aktuelle ist hervorgehoben, Antippen springt direkt zur Seite. Unter **Seiten** in den Einstellungen bekommt jede Seite ein Icon (Emoji aus der Auswahl, eigenes Emoji oder eigenes Bild, wird auf 128 px verkleinert) und einen Namen. Im Modus „Seitenzahlen“ steht dann das Icon mit kleiner Seitennummer am Rand; der Name wird beim Wechseln kurz oben eingeblendet. Icons liegen unter `~/.config/handy-deck/page-icons/`.
+
+Die Aktionen **Nächste Seite** und **Vorherige Seite** (Kategorie „Handy-Deck“) lassen sich wie beim Stream Deck auf Tasten legen – gedrückt blättert nur das Handy, auf dem sie gedrückt wurden.
 
 ## Sicherheit
 
