@@ -1,19 +1,62 @@
 {
   "Name": "Handy-Deck",
   "Author": "Dani",
-  "Version": "1.3.1",
+  "Version": "1.4.0",
   "Description": "Macht jedes Handy mit Browser zu einem Stream Deck mit frei wählbarer Tastenanzahl.",
   "Icon": "icons/plugin",
   "Category": "Handy-Deck",
-  "Actions": [],
+  "CategoryIcon": "icons/plugin",
+  "Actions": [
+    {
+      "Name": "Nächste Seite",
+      "UUID": "io.github.danicooper.handydeck.pagenext",
+      "Icon": "icons/pagenext",
+      "Tooltip": "Blättert auf dem Handy-Deck eine Seite weiter",
+      "Controllers": [
+        "Keypad"
+      ],
+      "SupportedInMultiActions": false,
+      "States": [
+        {
+          "Image": "icons/pagenext-key"
+        }
+      ]
+    },
+    {
+      "Name": "Vorherige Seite",
+      "UUID": "io.github.danicooper.handydeck.pageprev",
+      "Icon": "icons/pageprev",
+      "Tooltip": "Blättert auf dem Handy-Deck eine Seite zurück",
+      "Controllers": [
+        "Keypad"
+      ],
+      "SupportedInMultiActions": false,
+      "States": [
+        {
+          "Image": "icons/pageprev-key"
+        }
+      ]
+    }
+  ],
   "OS": [
-    { "Platform": "linux", "MinimumVersion": "1" },
-    { "Platform": "windows", "MinimumVersion": "10" },
-    { "Platform": "mac", "MinimumVersion": "10.15" }
+    {
+      "Platform": "linux",
+      "MinimumVersion": "1"
+    },
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    },
+    {
+      "Platform": "mac",
+      "MinimumVersion": "10.15"
+    }
   ],
   "CodePath": "plugin.js",
   "DeviceNamespace": "hd",
   "HasSettingsInterface": true,
   "SDKVersion": 2,
-  "Software": { "MinimumVersion": "6.0" }
+  "Software": {
+    "MinimumVersion": "6.0"
+  }
 }

@@ -28,6 +28,30 @@
 		top: env(safe-area-inset-top, 0px); right: env(safe-area-inset-right, 0px);
 		bottom: env(safe-area-inset-bottom, 0px); left: env(safe-area-inset-left, 0px);
 	}
+	/* Seiten: Platz für Pfeile und Punkte freihalten */
+	body.paged #deck {
+		left: calc(env(safe-area-inset-left, 0px) + var(--nav-w));
+		right: calc(env(safe-area-inset-right, 0px) + var(--nav-w));
+		bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
+	}
+	:root { --nav-w: clamp(34px, 6vw, 64px); }
+	.nav {
+		position: fixed; top: 50%; transform: translateY(-50%); width: var(--nav-w); height: 50%;
+		display: none; align-items: center; justify-content: center;
+		color: rgba(255,255,255,.75); font-size: calc(var(--nav-w) * .7); line-height: 1;
+		border-radius: 14px; transition: background 80ms;
+	}
+	.nav:active, .nav.down { background: rgba(255,255,255,.12); }
+	#prev { left: env(safe-area-inset-left, 0px); }
+	#next { right: env(safe-area-inset-right, 0px); }
+	body.paged .nav { display: flex; }
+	#dots {
+		position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 5px);
+		display: none; justify-content: center; gap: 7px; pointer-events: none;
+	}
+	body.paged #dots { display: flex; }
+	#dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.3); transition: background 150ms, transform 150ms; }
+	#dots i.on { background: rgba(255,255,255,.9); transform: scale(1.15); }
 	#bright { position: fixed; inset: 0; background: #000; pointer-events: none; opacity: 0; }
 	#status {
 		position: fixed; top: 6px; right: 8px; font-size: 12px; padding: 3px 8px;
@@ -36,7 +60,7 @@
 	}
 	#status.show { opacity: 1; }
 	#fs {
-		position: fixed; bottom: calc(6px + env(safe-area-inset-bottom, 0px)); right: calc(8px + env(safe-area-inset-right, 0px));
+		position: fixed; top: calc(6px + env(safe-area-inset-top, 0px)); left: calc(8px + env(safe-area-inset-left, 0px));
 		width: 30px; height: 30px; border-radius: 8px;
 		border: 1px solid rgba(255,255,255,.15); background: rgba(0,0,0,.35); color: rgba(255,255,255,.6);
 		font-size: 16px; line-height: 28px; text-align: center;
@@ -49,6 +73,9 @@
 	<div class="hd-shade"></div>
 	<div id="deck" class="hd-grid"></div>
 </div>
+<div id="prev" class="nav" aria-label="Vorherige Seite">‹</div>
+<div id="next" class="nav" aria-label="Nächste Seite">›</div>
+<div id="dots"></div>
 <div id="bright"></div>
 <div id="status">Verbinde …</div>
 <div id="fs" title="Vollbild">⛶</div>
@@ -65,6 +92,9 @@
 	const bgUrl = `/bg?t=${encodeURIComponent(token)}`;
 
 	let rows = 0, columns = 0, keys = [], ws = null, wakeLock = null, look = null;
+	let pages = 1, page = 0, allImages = [];
+	const kpp = () => rows * columns; // Tasten pro Seite
+	try { page = parseInt(localStorage.getItem("hd-page") || "0", 10) || 0; } catch {}
 
 	function layout() {
 		const w = deck.clientWidth || innerWidth;
@@ -113,13 +143,63 @@
 		layout();
 	}
 
-	function setImage(i, src) {
+	function showImage(i, src) {
 		const k = keys[i];
 		if (!k) return;
-		if (src) { k.img.src = src; k.img.hidden = false; }
+		if (src) { if (k.img.getAttribute("src") !== src) k.img.src = src; k.img.hidden = false; }
 		else { k.img.removeAttribute("src"); k.img.hidden = true; }
 		k.el.classList.toggle("filled", !!src);
 	}
+
+	// p = Position über alle Seiten hinweg (wie in OpenDeck)
+	function setImage(p, src) {
+		allImages[p] = src || null;
+		const i = p - page * kpp();
+		if (i >= 0 && i < kpp()) showImage(i, src);
+	}
+
+	function renderPage() {
+		const base = page * kpp();
+		for (let i = 0; i < keys.length; i++) showImage(i, allImages[base + i] || null);
+		const dots = document.getElementById("dots");
+		if (dots.childElementCount !== pages) {
+			dots.innerHTML = "";
+			for (let i = 0; i < pages; i++) dots.appendChild(document.createElement("i"));
+		}
+		[...dots.children].forEach((d, i) => d.classList.toggle("on", i === page));
+		document.body.classList.toggle("paged", pages > 1);
+	}
+
+	function setPages(n) {
+		pages = Math.max(1, n || 1);
+		if (page >= pages) page = 0;
+		renderPage();
+		relayoutSoon();
+	}
+
+	function goPage(dir) {
+		if (pages < 2) return;
+		page = (page + dir + pages) % pages;
+		try { localStorage.setItem("hd-page", String(page)); } catch {}
+		renderPage();
+	}
+
+	function navButton(id, dir) {
+		const el = document.getElementById(id);
+		el.addEventListener("pointerdown", (e) => {
+			e.preventDefault();
+			el.classList.add("down");
+			if (window.HandyDeckApp) window.HandyDeckApp.vibrate(8);
+			else if (navigator.vibrate) navigator.vibrate(8);
+			goPage(dir);
+		});
+		const off = () => el.classList.remove("down");
+		el.addEventListener("pointerup", off);
+		el.addEventListener("pointercancel", off);
+		el.addEventListener("pointerleave", off);
+	}
+	navButton("prev", -1);
+	navButton("next", 1);
 
 	function send(obj) {
 		if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
@@ -127,6 +207,7 @@
 
 	function attach(el, i) {
 		const active = new Set();
+		let pressedAt = -1; // Position beim Drücken – stimmt auch, wenn währenddessen geblättert wird
 		const down = (e) => {
 			e.preventDefault();
 			if (active.has(e.pointerId)) return;
@@ -135,14 +216,16 @@
 				el.classList.add("down");
 				if (window.HandyDeckApp) window.HandyDeckApp.vibrate(15);
 				else if (navigator.vibrate) navigator.vibrate(12);
-				send({ t: "down", p: i });
+				pressedAt = page * kpp() + i;
+				send({ t: "down", p: pressedAt });
 			}
 		};
 		const up = (e) => {
 			if (!active.delete(e.pointerId)) return;
 			if (active.size === 0) {
 				el.classList.remove("down");
-				send({ t: "up", p: i });
+				if (pressedAt >= 0) send({ t: "up", p: pressedAt });
+				pressedAt = -1;
 			}
 		};
 		el.addEventListener("pointerdown", (e) => { el.setPointerCapture(e.pointerId); down(e); });
@@ -177,12 +260,16 @@
 				if (m.look) look = m.look;
 				build(m.rows, m.columns);
 				if (look) setLook(look);
-				m.images.forEach((src, i) => setImage(i, src));
+				allImages = m.images.slice();
+				setPages(m.pages);
 				setBright(m.bright);
 			} else if (m.t === "img") {
 				setImage(m.p, m.i);
 			} else if (m.t === "clear") {
-				keys.forEach((_, i) => setImage(i, null));
+				allImages = allImages.map(() => null);
+				renderPage();
+			} else if (m.t === "page") {
+				goPage(m.dir);
 			} else if (m.t === "look") {
 				setLook(m.look);
 			} else if (m.t === "revoked") {

@@ -106,6 +106,8 @@
 			<label>Zeilen <input type="number" id="rows" min="1" max="16"></label>
 			<span class="times">×</span>
 			<label>Spalten <input type="number" id="columns" min="1" max="16"></label>
+			<span class="times" style="padding-left:6px"> </span>
+			<label>Seiten <input type="number" id="pages" min="1" max="10"></label>
 		</div>
 		<div class="preview"><div class="grid" id="preview"></div></div>
 		<div class="count" id="count"></div>
@@ -119,6 +121,7 @@
 			<span class="msg" id="msg"></span>
 		</div>
 		<p class="note">Jede Größe hat in OpenDeck ihre eigene Tastenbelegung. Wenn du zu einer früheren Größe zurückwechselst, ist deren Belegung wieder da.</p>
+		<p class="note" id="pagenote"></p>
 	</section>
 
 	<section>
@@ -219,7 +222,7 @@
 	];
 	const $ = (id) => document.getElementById(id);
 	let saved = null; // zuletzt gespeicherter Zustand
-	let max = 16;
+	let max = 16, maxPages = 10, maxKeys = 256;
 
 	async function api(path, body) {
 		const res = await fetch(path, {
@@ -238,7 +241,11 @@
 	}
 
 	function current() {
-		return { rows: clampInput($("rows")), columns: clampInput($("columns")), name: $("name").value.trim() || "Handy-Deck" };
+		const rows = clampInput($("rows")), columns = clampInput($("columns"));
+		const maxP = rows && columns ? Math.max(1, Math.min(maxPages, Math.floor(maxKeys / (rows * columns)))) : maxPages;
+		const p = parseInt($("pages").value, 10);
+		const pages = Number.isFinite(p) ? Math.min(maxP, Math.max(1, p)) : null;
+		return { rows, columns, pages, maxP, name: $("name").value.trim() || "Handy-Deck" };
 	}
 
 	function renderPresets() {
@@ -273,9 +280,17 @@
 		pv.style.gridTemplateColumns = `repeat(${c}, ${k}px)`;
 		pv.innerHTML = "";
 		for (let i = 0; i < r * c; i++) pv.appendChild(document.createElement("i"));
-		$("count").textContent = `${r * c} Tasten`;
-		const changed = saved && cur.rows && cur.columns &&
-			(cur.rows !== saved.rows || cur.columns !== saved.columns || cur.name !== saved.name);
+		const pg = cur.pages || 1;
+		$("pages").max = cur.maxP;
+		$("count").textContent = pg > 1 ? `${r * c} Tasten × ${pg} Seiten = ${r * c * pg} Tasten` : `${r * c} Tasten`;
+		let note = pg > 1
+			? `In OpenDeck erscheinen die Seiten untereinander: Seite 1 = Zeilen 1–${r}, Seite 2 = Zeilen ${r + 1}–${2 * r} usw. Auf dem Handy blätterst du mit den Pfeilen oder mit den Aktionen „Nächste/Vorherige Seite“.`
+			: "Mehr Seiten? Mit „Seiten“ bekommst du mehrere Seiten zum Blättern wie beim Stream Deck.";
+		if (saved && pg < saved.pages && r === saved.rows && c === saved.columns) note += " ⚠ Beim Verringern gehen die Belegungen der entfernten Seiten verloren.";
+		if (cur.maxP < maxPages) note += ` Bei ${r}×${c} sind höchstens ${cur.maxP} Seiten möglich (max. ${maxKeys} Tasten).`;
+		$("pagenote").textContent = note;
+		const changed = saved && cur.rows && cur.columns && cur.pages &&
+			(cur.rows !== saved.rows || cur.columns !== saved.columns || cur.pages !== saved.pages || cur.name !== saved.name);
 		$("save").disabled = !changed;
 	}
 
@@ -323,10 +338,11 @@
 
 	function applyState(s, overwriteForm) {
 		max = s.max;
-		saved = { rows: s.rows, columns: s.columns, name: s.name };
+		saved = { rows: s.rows, columns: s.columns, pages: s.pages, name: s.name };
+		maxPages = s.maxPages || 10; maxKeys = s.maxKeys || 256;
 		$("title").textContent = s.name;
 		if (overwriteForm) {
-			$("rows").value = s.rows; $("columns").value = s.columns; $("name").value = s.name;
+			$("rows").value = s.rows; $("columns").value = s.columns; $("pages").value = s.pages; $("name").value = s.name;
 			$("rows").max = $("columns").max = s.max;
 		}
 		renderConnection(s);
@@ -343,7 +359,7 @@
 
 	$("save").onclick = async () => {
 		const cur = current();
-		if (!cur.rows || !cur.columns) return message(`Bitte Werte zwischen 1 und ${max} eingeben.`, false);
+		if (!cur.rows || !cur.columns || !cur.pages) return message(`Bitte gültige Werte eingeben.`, false);
 		$("save").disabled = true;
 		try {
 			applyState(await api("/api/settings", cur), true);
@@ -356,7 +372,7 @@
 		try { applyState(await api("/api/token", {}), false); } catch (e) { alert(e.message); }
 	};
 
-	["rows", "columns", "name"].forEach((id) => $(id).addEventListener("input", update));
+	["rows", "columns", "pages", "name"].forEach((id) => $(id).addEventListener("input", update));
 
 	// ---------- Aussehen ----------
 	const DEFAULT_LOOK = { bg: "gradient", color1: "#0b0b0f", color2: "#1d2333", angle: 135, dim: 35, blur: 0, radius: 16, gap: 10, empty: "glass", shadow: true };

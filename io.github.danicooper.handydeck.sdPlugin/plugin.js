@@ -25,6 +25,11 @@ const CONFIG_PATH = path.join(CONFIG_DIR, "config.json");
 const DECK_PAGE = path.join(__dirname, "web", "index.html");
 const SETTINGS_PAGE = path.join(__dirname, "web", "settings.html");
 const MAX_SIZE = 16;
+const MAX_PAGES = 10;
+const MAX_KEYS = 256; // OpenDeck speichert Tastenpositionen als 8-Bit-Zahl
+const maxPagesFor = (rows, columns) => Math.max(1, Math.min(MAX_PAGES, Math.floor(MAX_KEYS / (rows * columns))));
+const ACTION_NEXT = "io.github.danicooper.handydeck.pagenext";
+const ACTION_PREV = "io.github.danicooper.handydeck.pageprev";
 const VERSION = (() => {
 	try {
 		return JSON.parse(fs.readFileSync(path.join(__dirname, "manifest.json"), "utf8")).Version || "0";
@@ -104,10 +109,15 @@ function loadConfig() {
 	cfg.name = cleanName(cfg.name);
 	cfg.rows = clamp(cfg.rows, 1, MAX_SIZE, 4);
 	cfg.columns = clamp(cfg.columns, 1, MAX_SIZE, 6);
+	cfg.pages = clamp(cfg.pages, 1, maxPagesFor(cfg.rows, cfg.columns), 1);
 	cfg.port = clamp(cfg.port, 1024, 65535, 8765);
 	cfg.appearance = cleanAppearance(cfg.appearance);
-	if (typeof cfg.token !== "string" || !/^[A-Za-z0-9]{6,64}$/.test(cfg.token)) cfg.token = newToken();
-	if (!saved) saveConfig(cfg);
+	let changed = !saved;
+	if (typeof cfg.token !== "string" || !/^[A-Za-z0-9]{6,64}$/.test(cfg.token)) {
+		cfg.token = newToken();
+		changed = true;
+	}
+	if (changed) saveConfig(cfg);
 	return cfg;
 }
 
@@ -134,7 +144,8 @@ let images = [];
 let brightness = 100;
 const phones = new Set();
 
-const keyCount = () => config.rows * config.columns;
+const keysPerPage = () => config.rows * config.columns;
+const keyCount = () => keysPerPage() * config.pages;
 
 // ---------- Links & QR-Codes ----------
 function lanAddresses() {
@@ -216,9 +227,11 @@ function registerDevice() {
 	images = new Array(keyCount()).fill(null);
 	sendToOpenDeck({
 		event: "registerDevice",
-		payload: { id: deviceId, name: config.name, rows: config.rows, columns: config.columns, encoders: 0, type: 7 },
+		// Seiten werden in OpenDeck als zusätzliche Zeilen angehängt: Seite 1 = Zeilen 1…rows usw.
+		// Dieselbe Geräte-ID wie ohne Seiten, damit bestehende Belegungen erhalten bleiben.
+		payload: { id: deviceId, name: config.name, rows: config.rows * config.pages, columns: config.columns, encoders: 0, type: 7 },
 	});
-	log(`Gerät „${config.name}“ (${config.rows}×${config.columns}, ${deviceId}) bei OpenDeck angemeldet.`);
+	log(`Gerät „${config.name}“ (${config.rows}×${config.columns}, ${config.pages} Seite(n), ${deviceId}) bei OpenDeck angemeldet.`);
 }
 
 function settingsUrl() {
@@ -258,6 +271,17 @@ openDeck.addEventListener("message", (msg) => {
 	}
 	if (data.device !== deviceId) return;
 
+	if (data.event === "keyDown" && (data.action === ACTION_NEXT || data.action === ACTION_PREV)) {
+		const c = data.payload && data.payload.coordinates;
+		const position = c ? c.row * config.columns + c.column : -1;
+		const msg = { t: "page", dir: data.action === ACTION_NEXT ? 1 : -1 };
+		const target = lastPresser.get(position);
+		// Nur das Handy blättern, auf dem die Taste gedrückt wurde (in OpenDeck ausgelöst: alle)
+		if (target && phones.has(target)) wsSend(target, msg);
+		else broadcast(msg);
+		return;
+	}
+
 	if (data.event === "setImage") {
 		if (data.position === null || data.position === undefined) {
 			images.fill(null);
@@ -281,22 +305,26 @@ openDeck.addEventListener("error", (e) => {
 	log("Fehler in der Verbindung zu OpenDeck:", e.message || e);
 });
 
+const lastPresser = new Map(); // Tastenposition -> Handy, das sie zuletzt gedrückt hat
+
 function pressKey(position, down) {
 	if (!deviceId || !Number.isInteger(position) || position < 0 || position >= keyCount()) return;
 	sendToOpenDeck({ event: down ? "keyDown" : "keyUp", payload: { device: deviceId, position } });
 }
 
 // ---------- Einstellungen ändern ----------
-function applySettings({ rows, columns, name }) {
+function applySettings({ rows, columns, name, pages }) {
 	const newRows = clamp(rows, 1, MAX_SIZE, config.rows);
 	const newCols = clamp(columns, 1, MAX_SIZE, config.columns);
+	const newPages = clamp(pages, 1, maxPagesFor(newRows, newCols), Math.min(config.pages, maxPagesFor(newRows, newCols)));
 	const newName = name === undefined ? config.name : cleanName(name);
-	const sizeChanged = newRows !== config.rows || newCols !== config.columns;
+	const sizeChanged = newRows !== config.rows || newCols !== config.columns || newPages !== config.pages;
 	const nameChanged = newName !== config.name;
 	if (!sizeChanged && !nameChanged) return;
 
 	releaseAllKeys();
 	config.rows = newRows;
+	config.pages = newPages;
 	config.columns = newCols;
 	config.name = newName;
 	saveConfig(config);
@@ -386,7 +414,7 @@ function broadcast(obj) {
 }
 
 function fullState() {
-	return { t: "state", v: VERSION, name: config.name, rows: config.rows, columns: config.columns, images, bright: brightness, look: config.appearance };
+	return { t: "state", v: VERSION, name: config.name, rows: config.rows, columns: config.columns, pages: config.pages, images, bright: brightness, look: config.appearance };
 }
 
 const pressedBySocket = new Map();
@@ -413,6 +441,7 @@ function handlePhoneSocket(socket) {
 		if (!phones.delete(socket)) return;
 		for (const p of pressed) pressKey(p, false); // keine „hängenden“ Tasten
 		pressedBySocket.delete(socket);
+		for (const [p, s] of lastPresser) if (s === socket) lastPresser.delete(p);
 		log(`Handy getrennt (${phones.size} aktiv).`);
 	};
 
@@ -461,6 +490,7 @@ function handlePhoneSocket(socket) {
 				}
 				if (msg.t === "down") {
 					pressed.add(msg.p);
+					lastPresser.set(msg.p, socket);
 					pressKey(msg.p, true);
 				} else if (msg.t === "up") {
 					pressed.delete(msg.p);
@@ -535,6 +565,9 @@ function settingsState() {
 	return {
 		name: config.name,
 		rows: config.rows,
+		pages: config.pages,
+		maxPages: MAX_PAGES,
+		maxKeys: MAX_KEYS,
 		columns: config.columns,
 		max: MAX_SIZE,
 		port: config.port,

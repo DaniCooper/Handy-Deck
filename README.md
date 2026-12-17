@@ -8,6 +8,7 @@ Alle Plugins, die in OpenDeck laufen (auch viele originale Elgato-Stream-Deck-Pl
 
 - Virtuelles Stream Deck mit bis zu 16 × 16 Tasten (Standard: 4 × 6)
 - Größe direkt in OpenDeck umstellen (Plugins → Zahnrad bei Handy-Deck), live ohne Neustart
+- Mehrere Seiten wie beim Stream Deck: Pfeile und Seitenpunkte auf dem Handy, Aktionen „Nächste Seite“/„Vorherige Seite“ für beliebige Tasten; jedes Handy blättert für sich
 - Jede Größe hat ihre eigene Tastenbelegung – beim Zurückwechseln ist sie wieder da
 - Bedienung im Handy-Browser, auch als Verknüpfung auf dem Startbildschirm im Vollbild
 - Verbinden per QR-Code auf der Einstellungsseite
@@ -71,7 +72,7 @@ Selbst bauen (ohne Gradle): `android/build.sh`. Benötigt Android-SDK-Plattform 
 
 In OpenDeck unter **Plugins** auf das Zahnrad bei Handy-Deck klicken. Es öffnet sich die Einstellungsseite (`http://localhost:8765/settings`, nur am PC erreichbar) mit:
 
-- Größe: Vorlagen (2×3, 3×5, 4×6, 4×8, 5×8, 8×8) oder eigene Zeilen/Spalten
+- Größe: Vorlagen (2×3, 3×5, 4×6, 4×8, 5×8, 8×8) oder eigene Zeilen/Spalten, dazu die Anzahl der Seiten (bis 10, höchstens 256 Tasten insgesamt)
 - Gerätename in OpenDeck
 - Aussehen auf dem Handy mit Live-Vorschau (Hintergrundbild wird beim Hochladen automatisch verkleinert)
 - QR-Code zum Verbinden und Anzeige der verbundenen Handys
@@ -104,6 +105,12 @@ Die Einstellungen (und ein eventuelles Hintergrundbild `background.jpg`) werden 
 | `web/look.css`, `web/look.js` | Gemeinsame Darstellung für Handy und Vorschau             |
 | `manifest.json`  | Plugin-Beschreibung für OpenDeck (Gerätenamensraum `hd`)               |
 | `lib/qrcode.js`  | QR-Code-Erzeugung                                                      |
+
+## Seiten
+
+Mit mehr als einer Seite wird das Gerät in OpenDeck entsprechend höher: Bei 4×6 mit 3 Seiten sind Zeilen 1–4 Seite 1, Zeilen 5–8 Seite 2 und Zeilen 9–12 Seite 3. Seiten hinzufügen lässt bestehende Belegungen unverändert; beim Entfernen gehen die Belegungen der weggefallenen Seiten verloren.
+
+Auf dem Handy blätterst du mit den Pfeilen links/rechts (am Ende geht es wieder von vorn los). Die Aktionen **Nächste Seite** und **Vorherige Seite** (Kategorie „Handy-Deck“) lassen sich wie beim Stream Deck auf Tasten legen – gedrückt blättert nur das Handy, auf dem sie gedrückt wurden.
 
 ## Sicherheit
 
