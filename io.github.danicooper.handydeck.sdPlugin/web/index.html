@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Handy-Deck">
+<link rel="apple-touch-icon" href="/icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.png">
 <link rel="stylesheet" href="/look.css?v=__VERSION__">
@@ -15,9 +19,15 @@
 		margin: 0; height: 100%; background: #000; color: #ccc;
 		font-family: system-ui, sans-serif; overflow: hidden;
 		touch-action: none; user-select: none; -webkit-user-select: none;
+		-webkit-touch-callout: none; -webkit-text-size-adjust: 100%;
 		overscroll-behavior: none;
 	}
 	#stage { position: fixed; inset: 0; }
+	/* Tasten nicht unter Notch, Dynamic Island oder Home-Balken legen */
+	#deck {
+		top: env(safe-area-inset-top, 0px); right: env(safe-area-inset-right, 0px);
+		bottom: env(safe-area-inset-bottom, 0px); left: env(safe-area-inset-left, 0px);
+	}
 	#bright { position: fixed; inset: 0; background: #000; pointer-events: none; opacity: 0; }
 	#status {
 		position: fixed; top: 6px; right: 8px; font-size: 12px; padding: 3px 8px;
@@ -26,7 +36,8 @@
 	}
 	#status.show { opacity: 1; }
 	#fs {
-		position: fixed; bottom: 6px; right: 8px; width: 30px; height: 30px; border-radius: 8px;
+		position: fixed; bottom: calc(6px + env(safe-area-inset-bottom, 0px)); right: calc(8px + env(safe-area-inset-right, 0px));
+		width: 30px; height: 30px; border-radius: 8px;
 		border: 1px solid rgba(255,255,255,.15); background: rgba(0,0,0,.35); color: rgba(255,255,255,.6);
 		font-size: 16px; line-height: 28px; text-align: center;
 	}
@@ -56,8 +67,8 @@
 	let rows = 0, columns = 0, keys = [], ws = null, wakeLock = null, look = null;
 
 	function layout() {
-		const w = stage.clientWidth || innerWidth;
-		const h = stage.clientHeight || innerHeight;
+		const w = deck.clientWidth || innerWidth;
+		const h = deck.clientHeight || innerHeight;
 		HDLook.layout(deck, rows, columns, w, h, look);
 	}
 
@@ -202,7 +213,11 @@
 		} catch { /* nur über HTTPS verfügbar – dann Android-Einstellung nutzen */ }
 	}
 
-	document.getElementById("fs").addEventListener("click", async () => {
+	// Vollbild-Knopf nur zeigen, wo er etwas bewirkt (nicht auf dem iPhone, nicht als Home-Bildschirm-App)
+	const fsBtn = document.getElementById("fs");
+	const standalone = matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches || navigator.standalone === true;
+	if (!document.documentElement.requestFullscreen || !document.fullscreenEnabled || standalone) fsBtn.hidden = true;
+	fsBtn.addEventListener("click", async () => {
 		try {
 			if (document.fullscreenElement) await document.exitFullscreen();
 			else await document.documentElement.requestFullscreen({ navigationUI: "hide" });

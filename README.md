@@ -48,6 +48,13 @@ Falls eine Firewall aktiv ist, muss der Port freigegeben werden, z. B. mit ufw:
 sudo ufw allow from 192.168.0.0/24 to any port 8765 proto tcp
 ```
 
+## Auf dem Handy einrichten
+
+- **Android (Chrome):** QR-Code scannen, Link öffnen, über ⋮ → „Zum Startbildschirm hinzufügen“ ablegen. Der ⛶-Knopf unten rechts schaltet in den Vollbildmodus.
+- **iPhone (Safari):** QR-Code scannen, Link in Safari öffnen, über Teilen → „Zum Home-Bildschirm“ ablegen. Vom Home-Bildschirm gestartet läuft das Deck ohne Safari-Leisten; die Tasten halten Abstand zu Dynamic Island/Notch und Home-Balken.
+
+Damit das Display an bleibt: Android in den Entwickleroptionen „Wach bleiben“ (beim Laden), iPhone unter Einstellungen → Anzeige & Helligkeit → Automatische Sperre. Die Browser-Funktion dafür ist im Heimnetz ohne HTTPS nicht verfügbar. Vibration beim Tippen gibt es nur auf Android, Safari unterstützt sie nicht.
+
 ## Einstellungen
 
 In OpenDeck unter **Plugins** auf das Zahnrad bei Handy-Deck klicken. Es öffnet sich die Einstellungsseite (`http://localhost:8765/settings`, nur am PC erreichbar) mit:
