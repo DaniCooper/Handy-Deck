@@ -42,6 +42,7 @@ public class MainActivity extends Activity {
 
     private static final String PREFS = "handydeck";
     private static final String KEY_URL = "deckUrl";
+    private static final int REQ_SCAN = 1;
 
     private WebView webView;
     private String deckUrl;
@@ -71,6 +72,18 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Mit Handy-Deck gekoppelt", Toast.LENGTH_SHORT).show();
             showDeck();
         }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_SCAN || resultCode != RESULT_OK || data == null) return;
+        String link = normalize(data.getStringExtra(ScanActivity.EXTRA_URL));
+        if (link == null) return;
+        saveUrl(link);
+        deckUrl = link;
+        Toast.makeText(this, "Mit Handy-Deck gekoppelt", Toast.LENGTH_SHORT).show();
+        showDeck();
     }
 
     @Override
@@ -129,7 +142,7 @@ public class MainActivity extends Activity {
     }
 
     /** Akzeptiert nur http(s)-Links mit Zugangscode (?t=…). */
-    private static String normalize(String raw) {
+    static String normalize(String raw) {
         if (raw == null) return null;
         String s = raw.trim();
         if (s.startsWith("handydeck://")) {
@@ -168,8 +181,7 @@ public class MainActivity extends Activity {
 
         TextView hint = new TextView(this);
         hint.setText("Öffne am PC die Handy-Deck-Einstellungen (OpenDeck → Plugins → Zahnrad) "
-                + "und scanne den QR-Code „Android-App“ mit der Kamera. Die App koppelt sich dann von selbst.\n\n"
-                + "Oder füge hier den Link vom Handy-QR-Code ein:");
+                + "und scanne dort den QR-Code.");
         hint.setTextColor(0xFFB0B0B0);
         hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         hint.setLineSpacing(0, 1.2f);
@@ -178,6 +190,36 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hp.topMargin = dp(16);
         box.addView(hint, hp);
+
+        Button scan = new Button(this);
+        scan.setText("QR-Code scannen");
+        scan.setAllCaps(false);
+        scan.setTextColor(Color.WHITE);
+        scan.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        GradientDrawable scanBg = new GradientDrawable();
+        scanBg.setColor(0xFF5B9BFF);
+        scanBg.setCornerRadius(dp(12));
+        scan.setBackground(scanBg);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(56));
+        sp.topMargin = dp(24);
+        box.addView(scan, sp);
+        scan.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivityForResult(new Intent(MainActivity.this, ScanActivity.class), REQ_SCAN);
+            }
+        });
+
+        TextView or = new TextView(this);
+        or.setText("oder den Link einfügen:");
+        or.setTextColor(0xFF808080);
+        or.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        or.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        op.topMargin = dp(28);
+        box.addView(or, op);
 
         final EditText input = new EditText(this);
         input.setHint("http://192.168.0.…:8765/?t=…");
@@ -196,7 +238,7 @@ public class MainActivity extends Activity {
         if (saved != null) input.setText(saved);
         LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        ip.topMargin = dp(20);
+        ip.topMargin = dp(8);
         box.addView(input, ip);
 
         final TextView err = new TextView(this);
@@ -215,7 +257,7 @@ public class MainActivity extends Activity {
         connect.setTextColor(Color.WHITE);
         connect.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         GradientDrawable btn = new GradientDrawable();
-        btn.setColor(0xFF5B9BFF);
+        btn.setColor(0xFF2C2C2C);
         btn.setCornerRadius(dp(10));
         connect.setBackground(btn);
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
@@ -283,7 +325,7 @@ public class MainActivity extends Activity {
         s.setUseWideViewPort(true);
         s.setLoadWithOverviewMode(true);
         s.setCacheMode(WebSettings.LOAD_NO_CACHE);
-        s.setUserAgentString(s.getUserAgentString() + " HandyDeckApp/1.0");
+        s.setUserAgentString(s.getUserAgentString() + " HandyDeckApp/1.1");
 
         webView.addJavascriptInterface(new Bridge(), "HandyDeckApp");
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -405,7 +447,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String version() {
-            return "1.0";
+            return "1.1";
         }
     }
 }
