@@ -351,20 +351,35 @@ module.exports = function createNavi(ctx) {
 	}
 
 	// ---------- Verbindung ----------
+	let lastOpenError = "";
+	function openFailed(dev, msg) {
+		// Nur einmal melden, nicht bei jedem Suchlauf
+		if (lastOpenError === dev + msg) return null;
+		lastOpenError = dev + msg;
+		log(`${dev} lässt sich nicht öffnen: ${msg}`);
+		return null;
+	}
+
 	function openLink(dev) {
+		try {
+			fs.accessSync(dev, fs.constants.R_OK | fs.constants.W_OK);
+		} catch {
+			let group = "";
+			try { group = execFileSync("stat", ["-c", "%G", dev], { encoding: "utf8" }).trim(); } catch {}
+			return openFailed(dev, `keine Rechte – Benutzer in die Gruppe „${group || "uucp"}“ aufnehmen und neu anmelden.`);
+		}
 		try {
 			execFileSync("stty", ["-F", dev, "raw", "-echo", "-echoe", "-echok", "-echoctl", "-echoke", "-ixon", "-ixoff", "-crtscts", "clocal"], { stdio: "ignore" });
 		} catch (e) {
-			log(`${dev} lässt sich nicht einstellen (Rechte? Gruppe „uucp“):`, e.message);
-			return null;
+			return openFailed(dev, "Einstellen mit stty fehlgeschlagen (" + e.message.split("\n")[0] + ")");
 		}
 		let wfd;
 		try {
 			wfd = fs.openSync(dev, fs.constants.O_WRONLY | fs.constants.O_NOCTTY);
 		} catch (e) {
-			log(`${dev} lässt sich nicht öffnen (Rechte? Gruppe „uucp“):`, e.message);
-			return null;
+			return openFailed(dev, e.message);
 		}
+		lastOpenError = "";
 		const rs = fs.createReadStream(dev, { flags: fs.constants.O_RDONLY | fs.constants.O_NOCTTY, highWaterMark: 65536 });
 
 		const L = {

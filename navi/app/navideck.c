@@ -47,6 +47,7 @@ static CRITICAL_SECTION g_txLock;
 
 static volatile LONG g_linked = 0;       /* PC hat START geschickt und meldet sich */
 static volatile DWORD g_lastRx = 0;      /* Zeitpunkt des letzten gültigen Rahmens */
+static volatile DWORD g_rxBytes = 0, g_rxFrames = 0; /* Anzeige auf dem Warte-Bildschirm */
 
 /* Sendewarteschlange: Rahmen, die eine Bestätigung brauchen */
 typedef struct {
@@ -112,6 +113,14 @@ static void drawWaitScreen(const WCHAR *line2)
     SetTextColor(g_memDC, RGB(150, 155, 170));
     SetRect(&r, 0, g_h / 2, g_w, g_h / 2 + 30);
     DrawTextW(g_memDC, line2, -1, &r, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    {
+        /* Hilft bei der Fehlersuche: kommen Daten an, aber keine gültigen Rahmen? */
+        WCHAR info[96];
+        wsprintfW(info, L"Vom PC: %u Bytes, %u Rahmen", (unsigned)g_rxBytes, (unsigned)g_rxFrames);
+        SetTextColor(g_memDC, RGB(90, 95, 110));
+        SetRect(&r, 0, g_h - 30, g_w, g_h - 6);
+        DrawTextW(g_memDC, info, -1, &r, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    }
     LeaveCriticalSection(&g_fbLock);
     InvalidateRect(g_hwnd, NULL, FALSE);
 }
@@ -284,6 +293,18 @@ static int openPort(void)
         dcb.ByteSize = 8;
         dcb.Parity = NOPARITY;
         dcb.StopBits = ONESTOPBIT;
+        /* Reine Binärdaten: nichts verwerfen, nichts ersetzen, keine Flusssteuerung.
+           Windows CE verwirft sonst je nach Voreinstellung Null-Bytes (fNull) oder
+           schluckt XON/XOFF-Zeichen – dann kommen Rahmen vom PC nie heil an. */
+        dcb.fBinary = TRUE;
+        dcb.fParity = FALSE;
+        dcb.fNull = FALSE;
+        dcb.fErrorChar = FALSE;
+        dcb.fAbortOnError = FALSE;
+        dcb.fOutX = FALSE;
+        dcb.fInX = FALSE;
+        dcb.fTXContinueOnXoff = TRUE;
+        dcb.fDsrSensitivity = FALSE;
         dcb.fOutxCtsFlow = FALSE;
         dcb.fOutxDsrFlow = FALSE;
         dcb.fDtrControl = DTR_CONTROL_ENABLE;
@@ -330,8 +351,12 @@ static DWORD WINAPI linkThread(LPVOID unused)
         }
 
         if (ReadFile(h, rx, sizeof(rx), &got, NULL)) {
+            g_rxBytes += got;
             for (i = 0; i < got; i++)
-                if (proto_feed(&parser, rx[i], &f)) handleFrame(&f, &haveSeq, &lastSeq);
+                if (proto_feed(&parser, rx[i], &f)) {
+                    g_rxFrames++;
+                    handleFrame(&f, &haveSeq, &lastSeq);
+                }
         } else {
             EnterCriticalSection(&g_txLock);
             if (g_port == h) { CloseHandle(h); g_port = INVALID_HANDLE_VALUE; }
@@ -426,6 +451,13 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     }
     case WM_TIMER:
+        {
+            static DWORD shownBytes = 0xFFFFFFFF;
+            if (!g_linked && shownBytes != g_rxBytes) {
+                shownBytes = g_rxBytes;
+                drawWaitScreen(L"Warte auf PC ...");
+            }
+        }
         if (g_cornerSince && GetTickCount() - g_cornerSince >= CORNER_HOLD_MS) {
             g_cornerSince = 0;
             startOriginalMenu();
