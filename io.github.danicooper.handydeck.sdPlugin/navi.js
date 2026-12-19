@@ -368,19 +368,26 @@ module.exports = function createNavi(ctx) {
 			try { group = execFileSync("stat", ["-c", "%G", dev], { encoding: "utf8" }).trim(); } catch {}
 			return openFailed(dev, `keine Rechte – Benutzer in die Gruppe „${group || "uucp"}“ aufnehmen und neu anmelden.`);
 		}
-		try {
-			execFileSync("stty", ["-F", dev, "raw", "-echo", "-echoe", "-echok", "-echoctl", "-echoke", "-ixon", "-ixoff", "-crtscts", "clocal"], { stdio: "ignore" });
-		} catch (e) {
-			return openFailed(dev, "Einstellen mit stty fehlgeschlagen (" + e.message.split("\n")[0] + ")");
-		}
+		// Erst öffnen, dann einstellen: Linux setzt die Einstellungen von USB-Seriell-Geräten
+		// zurück, sobald niemand sie mehr geöffnet hat. Daher bleibt dieser eine Zugang
+		// (lesen und schreiben) die ganze Zeit offen.
 		let wfd;
 		try {
-			wfd = fs.openSync(dev, fs.constants.O_WRONLY | fs.constants.O_NOCTTY);
+			wfd = fs.openSync(dev, fs.constants.O_RDWR | fs.constants.O_NOCTTY);
 		} catch (e) {
 			return openFailed(dev, e.message);
 		}
+		try {
+			execFileSync("stty", ["-F", dev, "raw", "-echo", "-echoe", "-echok", "-echoctl", "-echoke", "-ixon", "-ixoff", "-crtscts", "clocal"], { stdio: "ignore" });
+			const mode = execFileSync("stty", ["-F", dev, "-a"], { encoding: "utf8" });
+			const bad = ["echo", "icanon", "opost", "isig"].filter((f) => new RegExp(`(^|\\s)${f}(\\s|$)`).test(mode));
+			if (bad.length) log(`Warnung: ${dev} ist nicht roh eingestellt (${bad.join(", ")} noch aktiv).`);
+		} catch (e) {
+			try { fs.closeSync(wfd); } catch {}
+			return openFailed(dev, "Einstellen mit stty fehlgeschlagen (" + e.message.split("\n")[0] + ")");
+		}
 		lastOpenError = "";
-		const rs = fs.createReadStream(dev, { flags: fs.constants.O_RDONLY | fs.constants.O_NOCTTY, highWaterMark: 65536 });
+		const rs = fs.createReadStream(dev, { fd: wfd, autoClose: false, highWaterMark: 65536 });
 
 		const L = {
 			dev,
@@ -426,6 +433,7 @@ module.exports = function createNavi(ctx) {
 			L.lastRx = Date.now();
 			if (f.type === MSG_ACK) {
 				if (L.waiting && f.payload[0] === L.waiting.seq) {
+					if (L.queue[0].type === MSG_START) log("Navi hat die Sitzung bestätigt, zeichne Tasten …");
 					L.queue.shift();
 					L.waiting = null;
 					if (L.queue.length) pump();

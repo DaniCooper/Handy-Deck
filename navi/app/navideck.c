@@ -228,7 +228,12 @@ static void handleBlit(const uint8_t *p, uint16_t len)
 
 static void setLinked(int on)
 {
-    if (InterlockedExchange((LONG *)&g_linked, on) != on) PostMessageW(g_hwnd, WM_APP_STATE, on, 0);
+    int changed;
+    EnterCriticalSection(&g_txLock);
+    changed = (g_linked != on);
+    g_linked = on;
+    LeaveCriticalSection(&g_txLock);
+    if (changed) PostMessageW(g_hwnd, WM_APP_STATE, on, 0);
 }
 
 static void handleFrame(const proto_frame *f, int *haveSeq, uint8_t *lastSeq)
