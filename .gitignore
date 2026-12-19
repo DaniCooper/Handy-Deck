@@ -8,3 +8,4 @@ android/build/
 navi/app/MENU.EXE
 navi/diagnose/*.EXE
 navi/test/sim
+navi/test/fuzz

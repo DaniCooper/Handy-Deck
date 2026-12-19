@@ -70,9 +70,14 @@ int main(int argc, char **argv)
     while (now_ms() - start < atoi(argv[3]) * 1000L) {
         ssize_t got = read(fd, buf, sizeof(buf));
         long t = now_ms();
-        int i;
-        for (i = 0; i < got; i++) {
-            if (!proto_feed(&parser, buf[i], &f)) continue;
+        int i, fromIdle = 0;
+        static int idleReads = 0;
+        if (got <= 0 && ++idleReads == 1) fromIdle = 1; /* VTIME 100 ms: eine leere Lesung = Pause */
+        if (got > 0) idleReads = 0;
+        for (i = 0; i < got || fromIdle; i++) {
+            if (fromIdle) {
+                if (!proto_idle(&parser, &f)) break;
+            } else if (!proto_feed(&parser, buf[i], &f)) continue;
             if (loss > 0 && (double)rand() / RAND_MAX < loss) { lost++; continue; } /* Rahmen verloren */
             lastRx = t;
             if (f.type == MSG_ACK) {

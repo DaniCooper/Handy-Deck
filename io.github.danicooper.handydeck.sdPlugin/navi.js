@@ -18,7 +18,7 @@ const MSG_HELLO = 0x10, MSG_TOUCH = 0x11, MSG_ACK = 0x12;
 const MSG_START = 0x20, MSG_BLIT = 0x21, MSG_PING = 0x22;
 const TOUCH_DOWN = 0, TOUCH_UP = 2;
 const ENC_RAW = 0, ENC_RLE = 1;
-const BLIT_LIMIT = 32000;
+const BLIT_LIMIT = 16000; // Navi nimmt höchstens 16384 Bytes Nutzdaten an
 
 function crc16(buf, start, end) {
 	let crc = 0xffff;

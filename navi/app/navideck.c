@@ -351,6 +351,7 @@ static DWORD WINAPI linkThread(LPVOID unused)
     int haveSeq = 0;
     uint8_t lastSeq = 0;
     DWORD lastHello = 0;
+    int idleReads = 0;
     (void)unused;
 
     proto_parser_init(&parser);
@@ -371,6 +372,15 @@ static DWORD WINAPI linkThread(LPVOID unused)
         }
 
         if (ReadFile(h, rx, sizeof(rx), &got, NULL)) {
+            /* Pause (zwei leere Lesevorgänge, etwa 100 ms): angefangene Rahmen können nicht mehr
+               vollständig werden, also im Gelesenen den nächsten echten Rahmen suchen */
+            if (got == 0 && ++idleReads == 2) {
+                while (proto_idle(&parser, &f)) {
+                    g_rxFrames++;
+                    handleFrame(&f, &haveSeq, &lastSeq);
+                }
+            }
+            if (got) idleReads = 0;
             g_rxBytes += got;
             for (i = 0; i < got; i++) {
                 g_rxLog[g_rxLogPos] = rx[i];

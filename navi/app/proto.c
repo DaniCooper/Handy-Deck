@@ -27,37 +27,83 @@ size_t proto_build(uint8_t *out, uint8_t type, uint8_t seq, const uint8_t *paylo
     return (size_t)PROTO_HEADER + len + 2;
 }
 
-void proto_parser_init(proto_parser *p) { p->have = 0; }
+void proto_parser_init(proto_parser *p) { p->have = 0; p->consumed = 0; }
 
-int proto_feed(proto_parser *p, uint8_t byte, proto_frame *f)
+/* Verwirft das erste Byte und sucht im bereits Gelesenen den nächsten möglichen Rahmenanfang.
+   So geht nach einem kaputten Byte kein folgender Rahmen verloren. */
+static void resync(proto_parser *p)
+{
+    size_t j;
+    for (j = 1; j < p->have; j++)
+        if (p->buf[j] == PROTO_SYNC0 && (j + 1 == p->have || p->buf[j + 1] == PROTO_SYNC1)) break;
+    memmove(p->buf, p->buf + j, p->have - j);
+    p->have -= j;
+}
+
+/* Prüft, ob vorne im Puffer ein vollständiger Rahmen liegt: 1 = gültig, 0 = noch unvollständig,
+   -1 = ungültig (dann wird neu synchronisiert). */
+static int check(proto_parser *p, proto_frame *f)
 {
     uint16_t len;
     size_t total;
-
-    if (p->have == 0) {
-        if (byte == PROTO_SYNC0) p->buf[p->have++] = byte;
-        return 0;
-    }
-    if (p->have == 1) {
-        if (byte == PROTO_SYNC1) p->buf[p->have++] = byte;
-        else p->have = (byte == PROTO_SYNC0) ? 1 : 0;
-        return 0;
-    }
-    p->buf[p->have++] = byte;
+    if (p->have < 2) return 0;
+    if (p->buf[0] != PROTO_SYNC0 || p->buf[1] != PROTO_SYNC1) return -1;
     if (p->have < PROTO_HEADER) return 0;
-
     len = rd16(p->buf + 4);
-    if (len > PROTO_MAX_PAYLOAD) { p->have = 0; return 0; }
+    if (len > PROTO_MAX_PAYLOAD) return -1;
     total = (size_t)PROTO_HEADER + len + 2;
     if (p->have < total) return 0;
-
-    p->have = 0;
-    if (proto_crc16(p->buf + 2, (size_t)4 + len) != rd16(p->buf + PROTO_HEADER + len)) return 0;
+    if (proto_crc16(p->buf + 2, (size_t)4 + len) != rd16(p->buf + PROTO_HEADER + len)) return -1;
     f->type = p->buf[2];
     f->seq = p->buf[3];
     f->len = len;
     f->payload = p->buf + PROTO_HEADER;
     return 1;
+}
+
+int proto_idle(proto_parser *p, proto_frame *f)
+{
+    int r;
+    if (p->consumed) {
+        memmove(p->buf, p->buf + p->consumed, p->have - p->consumed);
+        p->have -= p->consumed;
+        p->consumed = 0;
+    }
+    while (p->have) {
+        r = check(p, f);
+        if (r == 1) {
+            p->consumed = (size_t)PROTO_HEADER + f->len + 2;
+            return 1;
+        }
+        resync(p); /* unvollständig oder ungültig: vorderes Byte verwerfen, weitersuchen */
+    }
+    return 0;
+}
+
+int proto_feed(proto_parser *p, uint8_t byte, proto_frame *f)
+{
+    int r;
+    if (p->consumed) {
+        /* zuletzt gelieferten Rahmen entfernen, Rest (nach Neusynchronisieren möglich) behalten */
+        memmove(p->buf, p->buf + p->consumed, p->have - p->consumed);
+        p->have -= p->consumed;
+        p->consumed = 0;
+    }
+    if (p->have == 0 && byte != PROTO_SYNC0) return 0;
+    if (p->have >= sizeof(p->buf)) resync(p);
+    p->buf[p->have++] = byte;
+    for (;;) {
+        r = check(p, f);
+        if (r == 0) return 0;
+        if (r < 0) {
+            resync(p);
+            if (p->have == 0) return 0;
+            continue;
+        }
+        /* gültig: Rahmen bleibt bis zum nächsten Aufruf vorne im Puffer liegen */
+        p->consumed = (size_t)PROTO_HEADER + f->len + 2;
+        return 1;
+    }
 }
 
 size_t proto_rle_decode(const uint8_t *src, size_t srclen, uint16_t *dst, size_t count)

@@ -17,7 +17,7 @@
 #define PROTO_SYNC0 0xA5
 #define PROTO_SYNC1 0x5A
 #define PROTO_HEADER 6
-#define PROTO_MAX_PAYLOAD 33000
+#define PROTO_MAX_PAYLOAD 16384 /* größter BLIT: 9 + 480 * 16 * 2 = 15369 */
 
 /* Navi -> PC */
 #define MSG_HELLO 0x10 /* u8 Version, u16 Breite, u16 Höhe */
@@ -43,6 +43,7 @@ size_t proto_build(uint8_t *out, uint8_t type, uint8_t seq, const uint8_t *paylo
 typedef struct {
     uint8_t buf[PROTO_HEADER + PROTO_MAX_PAYLOAD + 2];
     size_t have;
+    size_t consumed; /* Länge des zuletzt gelieferten Rahmens, wird beim nächsten Byte entfernt */
 } proto_parser;
 
 typedef struct {
@@ -55,8 +56,17 @@ typedef struct {
 void proto_parser_init(proto_parser *p);
 
 /*
+ * Bei einer Pause im Datenstrom aufrufen: Ein angefangener Rahmen kann dann nicht mehr
+ * vollständig werden (der PC wartet nach jedem Rahmen auf die Bestätigung). Er wird
+ * verworfen und im Gelesenen nach dem nächsten Rahmen gesucht. Gibt 1 zurück, solange
+ * dabei gültige Rahmen gefunden werden – also in einer Schleife aufrufen.
+ */
+int proto_idle(proto_parser *p, proto_frame *f);
+
+/*
  * Füttert ein Byte. Gibt 1 zurück, wenn ein vollständiger, gültiger Rahmen in *f liegt
- * (gültig bis zum nächsten Aufruf). Fehlerhafte Rahmen werden still verworfen.
+ * (gültig bis zum nächsten Aufruf). Nach fehlerhaften Bytes sucht der Parser im schon
+ * Gelesenen den nächsten Rahmenanfang, damit keine folgenden Rahmen verloren gehen.
  */
 int proto_feed(proto_parser *p, uint8_t byte, proto_frame *f);
 
