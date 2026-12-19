@@ -179,7 +179,7 @@ function createRenderer(W, H) {
 			keys.push({ x: gx + c * (size + gap), y: gy + r * (size + gap), w: size, h: size });
 		}
 		const side = Math.max(navW, (W - gridW) / 2);
-		const out = { paged, mode, size, keys, side };
+		const out = { paged, mode, size, gap, keys, side };
 		if (paged && mode === "arrows") {
 			out.prev = { x: 0, y: H * 0.2, w: side, h: H * 0.6 };
 			out.next = { x: W - side, y: H * 0.2, w: side, h: H * 0.6 };
@@ -202,7 +202,12 @@ function createRenderer(W, H) {
 	function hitTest(state, x, y) {
 		const L = layout(state);
 		const inRect = (r) => r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
-		for (let i = 0; i < L.keys.length; i++) if (inRect(L.keys[i])) return { kind: "key", i };
+		// Tipps in die Lücke zwischen zwei Tasten zählen zur näheren Taste
+		const pad = Math.ceil(L.gap / 2);
+		for (let i = 0; i < L.keys.length; i++) {
+			const k = L.keys[i];
+			if (inRect({ x: k.x - pad, y: k.y - pad, w: k.w + 2 * pad, h: k.h + 2 * pad })) return { kind: "key", i };
+		}
 		if (inRect(L.prev)) return { kind: "prev" };
 		if (inRect(L.next)) return { kind: "next" };
 		if (L.nums) for (const n of L.nums) if ((x - n.cx) ** 2 + (y - n.cy) ** 2 <= (n.r + 4) ** 2) return { kind: "num", page: n.page };

@@ -86,6 +86,10 @@ function rleEncode(px) {
 function blitPayload(frame, W, x, y, w, h) {
 	const px = new Uint16Array(w * h);
 	for (let r = 0; r < h; r++) px.set(frame.subarray((y + r) * W + x, (y + r) * W + x + w), r * w);
+	return { payload: blitBytes(px, x, y, w, h), blit: { x, y, w, h, px } };
+}
+
+function blitBytes(px, x, y, w, h) {
 	const rle = rleEncode(px);
 	const useRle = rle.length < px.length * 2;
 	const data = useRle ? rle : Buffer.from(px.buffer, px.byteOffset, px.byteLength);
@@ -95,8 +99,9 @@ function blitPayload(frame, W, x, y, w, h) {
 	return Buffer.concat([head, data]);
 }
 
-// Geänderte Bereiche finden: in Bändern zu 16 Zeilen, jeweils die geänderten Spalten
-function diffRects(prev, next, W, H) {
+// Geänderte Bereiche finden: in Bändern zu 16 Zeilen, jeweils die geänderten Spalten.
+// valid: 1 = Pixel ist auf dem Navi bekannt (sonst immer senden)
+function diffRects(prev, next, W, H, valid) {
 	const rects = [];
 	const BAND = 16;
 	for (let y0 = 0; y0 < H; y0 += BAND) {
@@ -105,7 +110,7 @@ function diffRects(prev, next, W, H) {
 		for (let y = y0; y < y1; y++) {
 			const row = y * W;
 			for (let x = 0; x < W; x++)
-				if (!prev || prev[row + x] !== next[row + x]) {
+				if (!prev || (valid && !valid[row + x]) || prev[row + x] !== next[row + x]) {
 					if (x < minX) minX = x;
 					if (x > maxX) maxX = x;
 				}
@@ -267,16 +272,22 @@ module.exports = function createNavi(ctx) {
 
 	// ---------- Zeichnen und Senden ----------
 	let renderTimer = null;
-	let renderAgain = false;
 
-	function scheduleRender() {
+	// Höchstens alle 150 ms neu zeichnen (z. B. bei Systemwerten, die sich ständig ändern),
+	// nach einer Berührung sofort.
+	let lastRenderAt = 0;
+	function scheduleRender(urgent = false) {
 		if (!link || !link.started) return;
-		if (link.queue.length) { renderAgain = true; return; } // erst die laufende Übertragung abwarten
+		if (urgent) {
+			clearTimeout(renderTimer);
+			renderTimer = null;
+			return renderNow();
+		}
 		if (renderTimer) return;
 		renderTimer = setTimeout(() => {
 			renderTimer = null;
 			renderNow();
-		}, 15);
+		}, Math.max(15, 150 - (Date.now() - lastRenderAt)));
 	}
 
 	function renderNow() {
@@ -297,26 +308,34 @@ module.exports = function createNavi(ctx) {
 		};
 		view.bgImage = backgroundImage();
 		for (let i = 0; i < state.pages; i++) view.pageIcons.push(pageIcon(i));
+		lastRenderAt = Date.now();
 		const frame = renderer.render(view);
 		const { width: W, height: H } = renderer;
+
+		// Ausgangspunkt: was das Navi sicher hat, plus der Rahmen, der gerade unterwegs ist.
+		// Alle anderen noch nicht gesendeten Bildrahmen sind veraltet und fliegen raus –
+		// so gewinnt immer der neueste Stand, und eine Berührung wird sofort sichtbar.
+		const expected = link.acked.slice();
+		const valid = link.valid.slice();
+		const inFlight = link.waiting && link.queue[0];
+		if (inFlight && inFlight.blit) applyBlit(expected, valid, W, inFlight.blit);
+		link.queue = link.queue.filter((item, i) => !item.blit || (i === 0 && link.waiting));
+
 		// Höchstens so viele Zeilen pro Rahmen, dass auch unkomprimierte Pixel hineinpassen
 		const maxRows = Math.max(1, Math.floor((BLIT_LIMIT - 9) / (W * 2)));
-		const rects = diffRects(link.shown, frame, W, H);
-		if (!link.shown) {
-			// Ganzes Bild: Dauer messen, damit man die Geschwindigkeit der Leitung im Log sieht
-			const startedAt = Date.now();
-			const bytes = { n: 0 };
-			link.onDrained = () => log(`Ganzes Bild übertragen: ${Math.round(bytes.n / 1024)} KB in ${Date.now() - startedAt} ms.`);
-			link.countBytes = bytes;
-		}
-		for (const r of rects) {
+		for (const r of diffRects(expected, frame, W, H, valid)) {
 			for (let y = r.y; y < r.y + r.h; y += maxRows) {
-				const payload = blitPayload(frame, W, r.x, y, r.w, Math.min(maxRows, r.y + r.h - y));
-				if (link.countBytes) link.countBytes.n += payload.length;
-				link.send(MSG_BLIT, payload);
+				const { payload, blit } = blitPayload(frame, W, r.x, y, r.w, Math.min(maxRows, r.y + r.h - y));
+				link.send(MSG_BLIT, payload, blit);
 			}
 		}
-		link.shown = frame;
+	}
+
+	function applyBlit(buf, valid, W, b) {
+		for (let r = 0; r < b.h; r++) {
+			buf.set(b.px.subarray(r * b.w, (r + 1) * b.w), (b.y + r) * W + b.x);
+			valid.fill(1, (b.y + r) * W + b.x, (b.y + r) * W + b.x + b.w);
+		}
 	}
 
 	// ---------- Berührungen ----------
@@ -326,10 +345,15 @@ module.exports = function createNavi(ctx) {
 		if (kind === TOUCH_DOWN) {
 			if (pressed) release();
 			const hit = renderer.hitTest(view, x, y);
-			if (!hit) return;
+			if (!hit) {
+				log(`Tipp bei ${x},${y} trifft keine Taste.`);
+				return;
+			}
 			if (hit.kind === "key") {
 				const p = page * state.rows * state.columns + hit.i;
-				pressed = { kind: "key", i: hit.i, p };
+				log(`Tipp: Taste ${p} gedrückt.`);
+				flushPendingUp(p); // noch ausstehendes Loslassen derselben Taste zuerst melden
+				pressed = { kind: "key", i: hit.i, p, at: Date.now() };
 				pressedKeys.add(p);
 				ctx.pressKey(p, true, client);
 			} else if (hit.kind === "prev" || hit.kind === "next") {
@@ -339,22 +363,44 @@ module.exports = function createNavi(ctx) {
 				pressed = { kind: "num", page: hit.page };
 				goTo(hit.page);
 			}
-			scheduleRender();
+			scheduleRender(true);
 		} else if (kind === TOUCH_UP) {
+			if (pressed && pressed.kind === "key") log(`Tipp: Taste ${pressed.p} losgelassen.`);
 			release();
-			scheduleRender();
+			scheduleRender(true);
 		}
+	}
+
+	// Jede Taste mindestens so lange gedrückt melden wie ein echter Finger: Kommen „runter“
+	// und „hoch“ fast gleichzeitig an, lösen manche Aktionen in OpenDeck sonst nicht aus.
+	const MIN_HOLD_MS = 100;
+	const pendingUps = new Map(); // Position -> Timer
+
+	function flushPendingUp(p) {
+		const t = pendingUps.get(p);
+		if (!t) return;
+		clearTimeout(t);
+		pendingUps.delete(p);
+		ctx.pressKey(p, false, client);
 	}
 
 	function release() {
 		if (pressed && pressed.kind === "key") {
-			pressedKeys.delete(pressed.p);
-			ctx.pressKey(pressed.p, false, client);
+			const p = pressed.p;
+			pressedKeys.delete(p);
+			const wait = MIN_HOLD_MS - (Date.now() - pressed.at);
+			if (wait > 0) {
+				pendingUps.set(p, setTimeout(() => {
+					pendingUps.delete(p);
+					ctx.pressKey(p, false, client);
+				}, wait));
+			} else ctx.pressKey(p, false, client);
 		}
 		pressed = null;
 	}
 
 	function releaseAll() {
+		for (const p of [...pendingUps.keys()]) flushPendingUp(p);
 		for (const p of pressedKeys) ctx.pressKey(p, false, client);
 		pressedKeys.clear();
 		pressed = null;
@@ -402,7 +448,6 @@ module.exports = function createNavi(ctx) {
 		const L = {
 			dev,
 			started: false,
-			shown: null,
 			queue: [],
 			seq: Math.floor(Math.random() * 250) + 1,
 			waiting: null, // { seq, sentAt, tries }
@@ -410,8 +455,8 @@ module.exports = function createNavi(ctx) {
 			lastTouchSeq: -1,
 			writing: Promise.resolve(),
 			closed: false,
-			send(type, payload) {
-				this.queue.push({ type, payload });
+			send(type, payload, blit = null) {
+				this.queue.push({ type, payload, blit });
 				pump();
 			},
 		};
@@ -445,16 +490,18 @@ module.exports = function createNavi(ctx) {
 			L.lastRx = Date.now();
 			if (f.type === MSG_ACK) {
 				if (L.waiting && f.payload[0] === L.waiting.seq) {
-					if (L.queue[0].type === MSG_START) log("Navi hat die Sitzung bestätigt, zeichne Tasten …");
-					L.queue.shift();
+					const done = L.queue.shift();
 					L.waiting = null;
-					if (!L.queue.length && L.onDrained) {
-						L.onDrained();
-						L.onDrained = null;
-						L.countBytes = null;
+					if (done.type === MSG_START) log("Navi hat die Sitzung bestätigt, zeichne Tasten …");
+					if (done.blit) {
+						applyBlit(L.acked, L.valid, renderer.width, done.blit);
+						L.sentBytes += done.payload.length;
+					}
+					if (!L.queue.length && !L.complete && L.valid.every((v) => v)) {
+						L.complete = true;
+						log(`Ganzes Bild übertragen: ${Math.round(L.sentBytes / 1024)} KB in ${Date.now() - L.startedAt} ms.`);
 					}
 					if (L.queue.length) pump();
-					else if (renderAgain) { renderAgain = false; scheduleRender(); }
 				}
 				return;
 			}
@@ -465,13 +512,16 @@ module.exports = function createNavi(ctx) {
 				releaseAll();
 				L.queue = [];
 				L.waiting = null;
-				L.shown = null;
+				L.acked = new Uint16Array(W * H);
+				L.valid = new Uint8Array(W * H); // noch nichts bekannt: alles senden
+				L.complete = false;
+				L.sentBytes = 0;
+				L.startedAt = Date.now();
 				L.started = true;
 				L.lastTouchSeq = -1;
 				log(`Navi verbunden (${W}×${H}) über ${dev}.`);
 				L.send(MSG_START, Buffer.alloc(0));
 				state = ctx.getState();
-				renderAgain = false;
 				setTimeout(renderNow, 0);
 				return;
 			}
