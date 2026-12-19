@@ -10,6 +10,7 @@ const http = require("http");
 const os = require("os");
 const crypto = require("crypto");
 const qrcode = require("./lib/qrcode.js");
+const createNavi = require("./navi.js");
 
 // Die eigentliche Konfiguration liegt außerhalb des Plugin-Ordners, damit sie ein
 // Update (Neuinstallation über „Aus Datei installieren“) übersteht.
@@ -165,6 +166,7 @@ let deviceId = null; // aktuell bei OpenDeck angemeldet
 let images = [];
 let brightness = 100;
 const phones = new Set();
+let navi = null; // Navi als USB-Display (siehe navi.js), wird unten gestartet
 
 const keysPerPage = () => config.rows * config.columns;
 const keyCount = () => keysPerPage() * config.pages;
@@ -298,8 +300,9 @@ openDeck.addEventListener("message", (msg) => {
 		const position = c ? c.row * config.columns + c.column : -1;
 		const msg = { t: "page", dir: data.action === ACTION_NEXT ? 1 : -1 };
 		const target = lastPresser.get(position);
-		// Nur das Handy blättern, auf dem die Taste gedrückt wurde (in OpenDeck ausgelöst: alle)
-		if (target && phones.has(target)) wsSend(target, msg);
+		// Nur das Gerät blättern, auf dem die Taste gedrückt wurde (in OpenDeck ausgelöst: alle)
+		if (navi && target === navi.client) navi.handlePage(msg.dir);
+		else if (target && phones.has(target)) wsSend(target, msg);
 		else broadcast(msg);
 		return;
 	}
@@ -499,6 +502,7 @@ function wsControl(socket, opcode, payload = Buffer.alloc(0)) {
 
 function broadcast(obj) {
 	for (const s of phones) wsSend(s, obj);
+	if (navi) navi.onMessage(obj);
 }
 
 function fullState() {
@@ -855,6 +859,7 @@ function isLoopback(req) {
 function shutdownForHandover() {
 	log("Neuere Instanz übernimmt – diese Instanz wird beendet.");
 	server.close();
+	if (navi) navi.stop(); // USB-Anschluss für die neue Instanz freigeben
 	for (const s of [...phones]) s.destroy(); // Handys verbinden sich gleich mit der neuen Instanz
 	try {
 		openDeck.close();
@@ -921,5 +926,16 @@ server.on("listening", () => {
 	maybeShowOnFirstStart();
 });
 startServer();
+
+navi = createNavi({
+	log,
+	getState: fullState,
+	pressKey: (p, down, who) => {
+		if (down) lastPresser.set(p, who);
+		pressKey(p, down);
+	},
+	bgPath: BG_PATH,
+	pageIconPath,
+});
 
 process.on("SIGTERM", () => process.exit(0));

@@ -68,6 +68,10 @@ Fertige Dateien (Plugin + APK) gibt es unter **Releases**. Sie werden von der Gi
 
 Selbst bauen (ohne Gradle): `android/build.sh`. Benötigt Android-SDK-Plattform 23, `aapt`, `dx`, `zipalign`, `apksigner`. Der Signierschlüssel liegt außerhalb des Repos (`~/.config/handy-deck/android-signing.jks`); für Updates immer denselben verwenden.
 
+## Altes Navi als Display (optional, Linux)
+
+Ein altes Navi mit Windows CE (getestet: Medion GoPal P4440) lässt sich per USB als zusätzliches Handy-Deck nutzen – gleiche Tasten, gleiches Aussehen, Strom und Daten über ein Kabel. Anleitung, Bau der Navi-App und Protokoll: [`navi/README.md`](navi/README.md).
+
 ## Einstellungen
 
 In OpenDeck unter **Plugins** auf das Zahnrad bei Handy-Deck klicken. Es öffnet sich die Einstellungsseite (`http://localhost:8765/settings`, nur am PC erreichbar) mit:
@@ -104,6 +108,8 @@ Die Einstellungen (und ein eventuelles Hintergrundbild `background.jpg`) werden 
 | `web/settings.html` | Einstellungsseite am PC                                             |
 | `web/look.css`, `web/look.js` | Gemeinsame Darstellung für Handy und Vorschau             |
 | `manifest.json`  | Plugin-Beschreibung für OpenDeck (Gerätenamensraum `hd`)               |
+| `navi.js`        | Altes Navi als USB-Display (siehe `navi/README.md`)                    |
+| `lib/navi-render.js`, `lib/png.js` | Oberfläche fürs Navi zeichnen, PNG lesen/schreiben   |
 | `lib/qrcode.js`  | QR-Code-Erzeugung                                                      |
 
 ## Seiten

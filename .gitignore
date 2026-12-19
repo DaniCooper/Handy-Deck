@@ -5,3 +5,6 @@ android/build/
 *.jks
 *.keystore
 *.apk
+navi/app/MENU.EXE
+navi/diagnose/*.EXE
+navi/test/sim
