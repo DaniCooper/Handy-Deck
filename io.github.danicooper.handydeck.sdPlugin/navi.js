@@ -18,7 +18,7 @@ const MSG_HELLO = 0x10, MSG_TOUCH = 0x11, MSG_ACK = 0x12;
 const MSG_START = 0x20, MSG_BLIT = 0x21, MSG_PING = 0x22;
 const TOUCH_DOWN = 0, TOUCH_UP = 2;
 const ENC_RAW = 0, ENC_RLE = 1;
-const BLIT_LIMIT = 4000; // kleine Rahmen: kommen über die langsame USB-Seriell-Leitung zuverlässig an
+const BLIT_LIMIT = 3000; // kleine Rahmen: kommen über die langsame USB-Seriell-Leitung (ca. 9 KB/s) zuverlässig an
 
 function crc16(buf, start, end) {
 	let crc = 0xffff;
@@ -427,8 +427,9 @@ module.exports = function createNavi(ctx) {
 			if (L.closed || !L.queue.length) return;
 			const now = Date.now();
 			const head = L.queue[0];
-			// Erst wiederholen, wenn das Navi sicher fertig ist (es wartet 400 ms auf angefangene Rahmen)
-			const wait = 600 + head.payload.length / 20;
+			// Erst wiederholen, wenn das Navi sicher fertig ist: Übertragung (mit mindestens 3 KB/s
+			// gerechnet) plus 1,5 s, die das Navi auf angefangene Rahmen wartet
+			const wait = 2500 + head.payload.length / 3;
 			if (L.waiting && now - L.waiting.sentAt < wait) return;
 			if (!L.waiting) {
 				L.seq = L.seq >= 255 ? 1 : L.seq + 1;
@@ -491,7 +492,7 @@ module.exports = function createNavi(ctx) {
 			if (L.closed) return;
 			pump();
 			if (L.started && !L.queue.length && Date.now() - L.lastRx > 1000) L.send(MSG_PING, Buffer.alloc(0));
-			if (L.started && Date.now() - L.lastRx > 6000) {
+			if (L.started && Date.now() - L.lastRx > 12000) {
 				L.started = false;
 				releaseAll();
 				log("Navi antwortet nicht mehr – warte auf neue Anmeldung.");

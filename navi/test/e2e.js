@@ -42,7 +42,7 @@ function run() {
 	const k3 = L.keys[3];
 	const tap = (r, d, u) => `${Math.round(r.x + r.w / 2)},${Math.round(r.y + r.h / 2)},${d},${u}`;
 	// 1. Taste 3 auf Seite 1 drücken, 2. auf „weiter“ tippen, 3. Taste 0 auf Seite 2 (= Position 24)
-	const args = ["/tmp/naviB", "/tmp/fb.raw", Number(loss) > 0 ? "30" : "14", loss, tap(k3, 3000, 3400), tap(L.next, 5000, 5300), tap(L.keys[0], 7500, 7900)];
+	const args = ["/tmp/naviB", "/tmp/fb.raw", Number(loss) > 0 ? "60" : "14", loss, tap(k3, 3000, 3400), tap(L.next, 5000, 5300), tap(L.keys[0], 7500, 7900)];
 	const t0 = Date.now();
 	const sim = spawn(SIM, args, { stdio: ["ignore", "pipe", "inherit"] });
 	setTimeout(() => navi.onMessage({ t: "img", p: 31, i: icon(31) }), 9000); // Live-Änderung während der Sitzung

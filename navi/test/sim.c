@@ -46,6 +46,7 @@ int main(int argc, char **argv)
     long start, lastHello = 0, linkedAt = 0, lastRx = 0;
     int lost = 0;
     double loss;
+    long rate;
     int touchCount, ti = 0, touchPhase = 0;
     uint8_t txSeq = 10;
     int txWaiting = 0;
@@ -62,17 +63,19 @@ int main(int argc, char **argv)
     tio.c_cc[VTIME] = 1;
     tcsetattr(fd, TCSANOW, &tio);
     loss = atof(argv[4]) / 100.0;
+    rate = getenv("SIM_RATE") ? atol(getenv("SIM_RATE")) : 0; /* Bytes pro Sekunde, 0 = unbegrenzt */
     touchCount = argc - 5;
     srand(1234);
     proto_parser_init(&parser);
     start = now_ms();
 
     while (now_ms() - start < atoi(argv[3]) * 1000L) {
-        ssize_t got = read(fd, buf, sizeof(buf));
+        ssize_t got = read(fd, buf, rate ? 256 : sizeof(buf));
+        if (rate && got > 0) usleep((useconds_t)(got * 1000000L / rate)); /* langsame Leitung nachbilden */
         long t = now_ms();
         int i, fromIdle = 0;
         static int idleReads = 0;
-        if (got <= 0 && ++idleReads == 4) fromIdle = 1; /* VTIME 100 ms: vier leere Lesungen = 400 ms Pause */
+        if (got <= 0 && ++idleReads == 15) fromIdle = 1; /* VTIME 100 ms: 15 leere Lesungen = 1,5 s Pause (wie die App) */
         if (got > 0) idleReads = 0;
         for (i = 0; i < got || fromIdle; i++) {
             if (fromIdle) {
@@ -98,7 +101,7 @@ int main(int argc, char **argv)
                 if (proto_apply_blit(f.payload, f.len, fb, W, H, W, 0, &x, &y, &w, &h)) blits++;
             }
         }
-        if (linked && t - lastRx > 5000) { linked = 0; haveSeq = 0; txWaiting = 0; } /* wie die App */
+        if (linked && t - lastRx > 8000) { linked = 0; haveSeq = 0; txWaiting = 0; } /* wie die App */
         if (!linked && t - lastHello >= 2000) {
             uint8_t p[5] = {PROTO_VERSION, W & 255, W >> 8, H & 255, H >> 8};
             send_frame(MSG_HELLO, 0, p, 5);

@@ -22,10 +22,10 @@
 #define WM_APP_DIRTY (WM_APP + 1)
 #define WM_APP_STATE (WM_APP + 2)
 #define TIMER_UI 1
-#define LINK_TIMEOUT_MS 5000
+#define LINK_TIMEOUT_MS 8000
 #define HELLO_EVERY_MS 2000
 #define RESEND_MS 300
-#define IDLE_MS 400
+#define IDLE_MS 1500
 #define CORNER 48
 #define CORNER_HOLD_MS 5000
 #define TXQ 32
@@ -49,6 +49,7 @@ static CRITICAL_SECTION g_txLock;
 static volatile LONG g_linked = 0;       /* PC hat START geschickt und meldet sich */
 static volatile DWORD g_lastRx = 0;      /* Zeitpunkt des letzten gültigen Rahmens */
 static volatile DWORD g_rxBytes = 0, g_rxFrames = 0; /* Anzeige auf dem Warte-Bildschirm */
+static DWORD g_baud = 0;                  /* tatsächlich eingestellte Geschwindigkeit */
 #define RXLOG 24
 static uint8_t g_rxLog[RXLOG];             /* die zuletzt empfangenen Bytes, zur Fehlersuche */
 static int g_rxLogPos = 0;
@@ -120,7 +121,7 @@ static void drawWaitScreen(const WCHAR *line2)
     {
         /* Hilft bei der Fehlersuche: kommen Daten an, aber keine gültigen Rahmen? */
         WCHAR info[96];
-        wsprintfW(info, L"Vom PC: %u Bytes, %u Rahmen", (unsigned)g_rxBytes, (unsigned)g_rxFrames);
+        wsprintfW(info, L"Vom PC: %u Bytes, %u Rahmen, %u Baud", (unsigned)g_rxBytes, (unsigned)g_rxFrames, (unsigned)g_baud);
         WCHAR hex[RXLOG * 3 + 1];
         static const WCHAR digits[] = L"0123456789ABCDEF";
         int k, n = g_rxBytes < RXLOG ? (int)g_rxBytes : RXLOG;
@@ -310,7 +311,10 @@ static int openPort(void)
     if (h == INVALID_HANDLE_VALUE) return 0;
     dcb.DCBlength = sizeof(dcb);
     if (GetCommState(h, &dcb)) {
-        dcb.BaudRate = CBR_115200;
+        /* Der USB-Seriell-Treiber bremst womöglich auf die eingestellte Geschwindigkeit:
+           so schnell wie möglich einstellen, notfalls stufenweise zurück */
+        static const DWORD rates[] = {921600, 460800, 230400, 115200};
+        int k;
         dcb.ByteSize = 8;
         dcb.Parity = NOPARITY;
         dcb.StopBits = ONESTOPBIT;
@@ -330,7 +334,11 @@ static int openPort(void)
         dcb.fOutxDsrFlow = FALSE;
         dcb.fDtrControl = DTR_CONTROL_ENABLE;
         dcb.fRtsControl = RTS_CONTROL_ENABLE;
-        SetCommState(h, &dcb);
+        for (k = 0; k < 4; k++) {
+            dcb.BaudRate = rates[k];
+            if (SetCommState(h, &dcb)) break;
+        }
+        if (GetCommState(h, &dcb)) g_baud = dcb.BaudRate;
     }
     to.ReadIntervalTimeout = 20;
     to.ReadTotalTimeoutMultiplier = 0;
