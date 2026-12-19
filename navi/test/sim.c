@@ -72,7 +72,7 @@ int main(int argc, char **argv)
         long t = now_ms();
         int i, fromIdle = 0;
         static int idleReads = 0;
-        if (got <= 0 && ++idleReads == 1) fromIdle = 1; /* VTIME 100 ms: eine leere Lesung = Pause */
+        if (got <= 0 && ++idleReads == 4) fromIdle = 1; /* VTIME 100 ms: vier leere Lesungen = 400 ms Pause */
         if (got > 0) idleReads = 0;
         for (i = 0; i < got || fromIdle; i++) {
             if (fromIdle) {

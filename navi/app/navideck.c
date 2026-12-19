@@ -25,6 +25,7 @@
 #define LINK_TIMEOUT_MS 5000
 #define HELLO_EVERY_MS 2000
 #define RESEND_MS 300
+#define IDLE_MS 400
 #define CORNER 48
 #define CORNER_HOLD_MS 5000
 #define TXQ 32
@@ -351,7 +352,8 @@ static DWORD WINAPI linkThread(LPVOID unused)
     int haveSeq = 0;
     uint8_t lastSeq = 0;
     DWORD lastHello = 0;
-    int idleReads = 0;
+    DWORD lastByteAt = 0;
+    int idleDone = 1;
     (void)unused;
 
     proto_parser_init(&parser);
@@ -372,15 +374,19 @@ static DWORD WINAPI linkThread(LPVOID unused)
         }
 
         if (ReadFile(h, rx, sizeof(rx), &got, NULL)) {
-            /* Pause (zwei leere Lesevorgänge, etwa 100 ms): angefangene Rahmen können nicht mehr
-               vollständig werden, also im Gelesenen den nächsten echten Rahmen suchen */
-            if (got == 0 && ++idleReads == 2) {
+            /* Lange Pause (400 ms): Ein angefangener Rahmen kann dann nicht mehr vollständig werden,
+               weil der PC nach jedem Rahmen auf die Bestätigung wartet. Also im Gelesenen den
+               nächsten echten Rahmen suchen. */
+            if (got) {
+                lastByteAt = GetTickCount();
+                idleDone = 0;
+            } else if (!idleDone && GetTickCount() - lastByteAt >= IDLE_MS) {
+                idleDone = 1;
                 while (proto_idle(&parser, &f)) {
                     g_rxFrames++;
                     handleFrame(&f, &haveSeq, &lastSeq);
                 }
             }
-            if (got) idleReads = 0;
             g_rxBytes += got;
             for (i = 0; i < got; i++) {
                 g_rxLog[g_rxLogPos] = rx[i];

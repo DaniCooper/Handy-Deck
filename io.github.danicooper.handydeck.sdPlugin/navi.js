@@ -18,7 +18,7 @@ const MSG_HELLO = 0x10, MSG_TOUCH = 0x11, MSG_ACK = 0x12;
 const MSG_START = 0x20, MSG_BLIT = 0x21, MSG_PING = 0x22;
 const TOUCH_DOWN = 0, TOUCH_UP = 2;
 const ENC_RAW = 0, ENC_RLE = 1;
-const BLIT_LIMIT = 16000; // Navi nimmt höchstens 16384 Bytes Nutzdaten an
+const BLIT_LIMIT = 4000; // kleine Rahmen: kommen über die langsame USB-Seriell-Leitung zuverlässig an
 
 function crc16(buf, start, end) {
 	let crc = 0xffff;
@@ -301,9 +301,19 @@ module.exports = function createNavi(ctx) {
 		const { width: W, height: H } = renderer;
 		// Höchstens so viele Zeilen pro Rahmen, dass auch unkomprimierte Pixel hineinpassen
 		const maxRows = Math.max(1, Math.floor((BLIT_LIMIT - 9) / (W * 2)));
-		for (const r of diffRects(link.shown, frame, W, H)) {
+		const rects = diffRects(link.shown, frame, W, H);
+		if (!link.shown) {
+			// Ganzes Bild: Dauer messen, damit man die Geschwindigkeit der Leitung im Log sieht
+			const startedAt = Date.now();
+			const bytes = { n: 0 };
+			link.onDrained = () => log(`Ganzes Bild übertragen: ${Math.round(bytes.n / 1024)} KB in ${Date.now() - startedAt} ms.`);
+			link.countBytes = bytes;
+		}
+		for (const r of rects) {
 			for (let y = r.y; y < r.y + r.h; y += maxRows) {
-				link.send(MSG_BLIT, blitPayload(frame, W, r.x, y, r.w, Math.min(maxRows, r.y + r.h - y)));
+				const payload = blitPayload(frame, W, r.x, y, r.w, Math.min(maxRows, r.y + r.h - y));
+				if (link.countBytes) link.countBytes.n += payload.length;
+				link.send(MSG_BLIT, payload);
 			}
 		}
 		link.shown = frame;
@@ -417,7 +427,8 @@ module.exports = function createNavi(ctx) {
 			if (L.closed || !L.queue.length) return;
 			const now = Date.now();
 			const head = L.queue[0];
-			const wait = 300 + head.payload.length / 30; // großzügig für große Bildbereiche
+			// Erst wiederholen, wenn das Navi sicher fertig ist (es wartet 400 ms auf angefangene Rahmen)
+			const wait = 600 + head.payload.length / 20;
 			if (L.waiting && now - L.waiting.sentAt < wait) return;
 			if (!L.waiting) {
 				L.seq = L.seq >= 255 ? 1 : L.seq + 1;
@@ -436,6 +447,11 @@ module.exports = function createNavi(ctx) {
 					if (L.queue[0].type === MSG_START) log("Navi hat die Sitzung bestätigt, zeichne Tasten …");
 					L.queue.shift();
 					L.waiting = null;
+					if (!L.queue.length && L.onDrained) {
+						L.onDrained();
+						L.onDrained = null;
+						L.countBytes = null;
+					}
 					if (L.queue.length) pump();
 					else if (renderAgain) { renderAgain = false; scheduleRender(); }
 				}
