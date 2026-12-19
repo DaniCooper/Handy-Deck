@@ -48,6 +48,9 @@ static CRITICAL_SECTION g_txLock;
 static volatile LONG g_linked = 0;       /* PC hat START geschickt und meldet sich */
 static volatile DWORD g_lastRx = 0;      /* Zeitpunkt des letzten gültigen Rahmens */
 static volatile DWORD g_rxBytes = 0, g_rxFrames = 0; /* Anzeige auf dem Warte-Bildschirm */
+#define RXLOG 24
+static uint8_t g_rxLog[RXLOG];             /* die zuletzt empfangenen Bytes, zur Fehlersuche */
+static int g_rxLogPos = 0;
 
 /* Sendewarteschlange: Rahmen, die eine Bestätigung brauchen */
 typedef struct {
@@ -117,9 +120,21 @@ static void drawWaitScreen(const WCHAR *line2)
         /* Hilft bei der Fehlersuche: kommen Daten an, aber keine gültigen Rahmen? */
         WCHAR info[96];
         wsprintfW(info, L"Vom PC: %u Bytes, %u Rahmen", (unsigned)g_rxBytes, (unsigned)g_rxFrames);
+        WCHAR hex[RXLOG * 3 + 1];
+        static const WCHAR digits[] = L"0123456789ABCDEF";
+        int k, n = g_rxBytes < RXLOG ? (int)g_rxBytes : RXLOG;
+        for (k = 0; k < n; k++) {
+            uint8_t b = g_rxLog[(g_rxLogPos - n + k + RXLOG) % RXLOG];
+            hex[k * 3] = digits[b >> 4];
+            hex[k * 3 + 1] = digits[b & 15];
+            hex[k * 3 + 2] = L' ';
+        }
+        hex[n * 3] = 0;
         SetTextColor(g_memDC, RGB(90, 95, 110));
-        SetRect(&r, 0, g_h - 30, g_w, g_h - 6);
+        SetRect(&r, 0, g_h - 56, g_w, g_h - 32);
         DrawTextW(g_memDC, info, -1, &r, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+        SetRect(&r, 0, g_h - 30, g_w, g_h - 6);
+        DrawTextW(g_memDC, hex, -1, &r, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
     }
     LeaveCriticalSection(&g_fbLock);
     InvalidateRect(g_hwnd, NULL, FALSE);
@@ -357,6 +372,10 @@ static DWORD WINAPI linkThread(LPVOID unused)
 
         if (ReadFile(h, rx, sizeof(rx), &got, NULL)) {
             g_rxBytes += got;
+            for (i = 0; i < got; i++) {
+                g_rxLog[g_rxLogPos] = rx[i];
+                g_rxLogPos = (g_rxLogPos + 1) % RXLOG;
+            }
             for (i = 0; i < got; i++)
                 if (proto_feed(&parser, rx[i], &f)) {
                     g_rxFrames++;
