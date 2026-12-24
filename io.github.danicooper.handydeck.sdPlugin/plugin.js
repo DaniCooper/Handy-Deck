@@ -703,8 +703,11 @@ const server = http.createServer(async (req, res) => {
 		if (!screen.trusted(req.socket.remoteAddress)) return html(403, screen.result("Nur über Tailscale erreichbar."));
 		if (req.method !== "POST") return html(200, screen.form(`/screen?t=${encodeURIComponent(config.token)}`));
 		try {
-			const password = new URLSearchParams((await readBuffer(req, 4096)).toString("utf8")).get("p") || "";
-			return html(200, screen.result(await screen.bringBack(password)));
+			const data = new URLSearchParams((await readBuffer(req, 4096)).toString("utf8"));
+			const password = data.get("p") || "";
+			const action = { ssh: screen.enableSsh, screen: screen.bringBack }[data.get("do")];
+			if (!action) return html(400, screen.result("Unbekannte Aktion."));
+			return html(200, screen.result(await action(password)));
 		} catch (e) {
 			return html(500, screen.result("Fehler: " + e.message));
 		}

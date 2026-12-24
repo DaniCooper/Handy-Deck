@@ -2,10 +2,12 @@
 // Konsole (tty) gewechselt hat, und startet danach Sunshine.
 // Der Besitzer meldet sich dafür mit seinem Passwort bei sudo an. Es geht nur über die
 // Standardeingabe an sudo, wird nicht gespeichert oder protokolliert und nur über Tailscale
-// oder vom PC selbst angenommen. Ausgeführt wird ausschließlich "loginctl activate <Sitzung>".
+// oder vom PC selbst angenommen. Ausgeführt wird ausschließlich "loginctl activate <Sitzung>"
+// oder, über den Knopf „SSH einschalten“, "systemctl enable --now sshd".
 "use strict";
 
 const { spawn } = require("child_process");
+const net = require("net");
 const startSunshine = require("./sunshine-start.js");
 const { run } = startSunshine;
 
@@ -25,9 +27,9 @@ async function sessionId() {
 
 const isActive = async (id) => (await run("loginctl", ["show-session", id, "-p", "Active", "--value"], 8000)).out === "yes";
 
-function sudoActivate(id, password) {
+function sudo(command, password) {
 	return new Promise((resolve) => {
-		const p = spawn("sudo", ["-k", "-S", "-p", "", "loginctl", "activate", id], { stdio: ["pipe", "ignore", "pipe"] });
+		const p = spawn("sudo", ["-k", "-S", "-p", "", ...command], { stdio: ["pipe", "ignore", "pipe"] });
 		let err = "";
 		const timer = setTimeout(() => p.kill(), 20000);
 		p.stderr.on("data", (d) => (err += d));
@@ -44,7 +46,7 @@ async function bringBack(password) {
 	if (!id) return "Keine Desktop-Sitzung gefunden.";
 	if (!(await isActive(id))) {
 		if (!password) return "Bitte das Passwort eingeben.";
-		const r = await sudoActivate(id, password);
+		const r = await sudo(["loginctl", "activate", id], password);
 		if (!r.ok) return "Hat nicht geklappt:\n" + (r.out || "unbekannter Fehler");
 		let ok = false;
 		for (let i = 0; i < 6 && !ok; i++) {
@@ -57,24 +59,43 @@ async function bringBack(password) {
 	return "Desktop ist im Vordergrund.\n\n" + (await startSunshine());
 }
 
+const sshOpen = () =>
+	new Promise((resolve) => {
+		const s = net.connect({ host: "127.0.0.1", port: 22, timeout: 1000 });
+		const done = (v) => { s.destroy(); resolve(v); };
+		s.on("connect", () => done(true));
+		s.on("error", () => done(false));
+		s.on("timeout", () => done(false));
+	});
+
+async function enableSsh(password) {
+	if (process.platform !== "linux") return "Nur unter Linux verfügbar.";
+	if (!password) return "Bitte das Passwort eingeben.";
+	const r = await sudo(["systemctl", "enable", "--now", "sshd"], password);
+	if (!r.ok) return "Hat nicht geklappt:\n" + (r.out || "unbekannter Fehler");
+	await sleep(1000);
+	return (await sshOpen()) ? "SSH ist eingeschaltet." : "Befehl ausgeführt, SSH antwortet aber nicht auf Port 22.";
+}
+
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 function page(body) {
 	return `<!DOCTYPE html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bildschirm zurückholen</title><style>
+<title>PC-Hilfe</title><style>
 body{margin:0 auto;max-width:480px;padding:32px 20px;background:#111;color:#eee;font:17px/1.5 system-ui,sans-serif}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.45 ui-monospace,monospace}
 input,button{box-sizing:border-box;width:100%;padding:14px;margin-top:12px;border-radius:12px;border:1px solid #555;font:inherit}
 input{background:#222;color:#fff}button{background:#ffb300;color:#111;font-weight:700}
-</style><h2>Bildschirm zurückholen</h2>${body}</html>`;
+</style><h2>PC-Hilfe</h2>${body}</html>`;
 }
 
-const form = (action) => page(`<p>Holt deinen Desktop wieder nach vorne und startet Sunshine. Das kann 30 Sekunden dauern, bitte nur einmal tippen.</p>
+const form = (action) => page(`<p>Passwort eingeben und einen Knopf antippen, bitte nur einmal. Es kann bis zu 30 Sekunden dauern.</p>
 <p>Linux verlangt dafür dein Anmeldepasswort vom PC. Es wird nur an sudo auf deinem PC übergeben und nicht gespeichert.</p>
 <form method="post" action="${esc(action)}">
 <input type="password" name="p" placeholder="Passwort vom PC" autocomplete="off" autocapitalize="off" autocorrect="off" required>
-<button>Desktop zurückholen</button></form>`);
+<button name="do" value="ssh">SSH einschalten</button>
+<button name="do" value="screen">Desktop zurückholen</button></form>`);
 
 const result = (text) => page(`<pre>${esc(text)}</pre>`);
 
-module.exports = { trusted, bringBack, form, result };
+module.exports = { trusted, bringBack, enableSsh, form, result };
