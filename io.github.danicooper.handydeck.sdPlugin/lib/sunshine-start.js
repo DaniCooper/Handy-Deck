@@ -55,13 +55,13 @@ async function start() {
 	const lines = [];
 	let unit = await findUnit();
 
-	await run("pkill", ["-9", "-x", "sunshine"]); // hängende Reste beenden
 	if (unit) {
 		await run("systemctl", ["--user", "reset-failed", unit]);
 		const r = await run("systemctl", ["--user", "restart", unit]);
 		lines.push(`Dienst ${unit}: ${r.ok ? "gestartet" : "Fehler – " + r.out}`);
 	} else {
 		unit = "handydeck-sunshine.service";
+		await run("pkill", ["-x", "sunshine"]); // hängende Reste beenden
 		await run("systemctl", ["--user", "reset-failed", unit]);
 		const r = await run("systemd-run", ["--user", "--collect", `--unit=${unit}`, "sunshine"]);
 		lines.push(`Kein Dienst gefunden, direkt gestartet: ${r.ok ? "ok" : "Fehler – " + r.out}`);

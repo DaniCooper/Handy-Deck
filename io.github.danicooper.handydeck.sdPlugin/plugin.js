@@ -14,7 +14,6 @@ const createNavi = require("./navi.js");
 const startSunshine = require("./lib/sunshine-start.js");
 const power = require("./lib/power.js");
 const diagnose = require("./lib/diagnose.js");
-const screen = require("./lib/screen.js");
 
 // Die eigentliche Konfiguration liegt außerhalb des Plugin-Ordners, damit sie ein
 // Update (Neuinstallation über „Aus Datei installieren“) übersteht.
@@ -694,24 +693,6 @@ const server = http.createServer(async (req, res) => {
 	}
 
 	// --- Starthilfe für Sunshine (nur mit Zugangscode) ---
-	if (url.pathname === "/screen") {
-		const html = (status, body) => {
-			res.writeHead(status, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
-			res.end(body);
-		};
-		if (!tokenOk(url)) return html(403, screen.result("Falscher oder fehlender Zugangscode."));
-		if (!screen.trusted(req.socket.remoteAddress)) return html(403, screen.result("Nur über Tailscale erreichbar."));
-		if (req.method !== "POST") return html(200, screen.form(`/screen?t=${encodeURIComponent(config.token)}`));
-		try {
-			const data = new URLSearchParams((await readBuffer(req, 4096)).toString("utf8"));
-			const password = data.get("p") || "";
-			const action = { ssh: screen.enableSsh, screen: screen.bringBack }[data.get("do")];
-			if (!action) return html(400, screen.result("Unbekannte Aktion."));
-			return html(200, screen.result(await action(password)));
-		} catch (e) {
-			return html(500, screen.result("Fehler: " + e.message));
-		}
-	}
 	if (url.pathname === "/diagnose") {
 		const ok = tokenOk(url);
 		const text = ok ? await diagnose() : "Falscher oder fehlender Zugangscode.";
