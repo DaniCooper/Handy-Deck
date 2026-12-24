@@ -119,7 +119,20 @@
 		padding: calc(20px + env(safe-area-inset-top, 0px)) 20px 40px; background: #111; color: #eee;
 		font: 13px/1.45 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere;
 	}
-	#sun[hidden], #sunlog[hidden] { display: none; }
+	#sun[hidden], #sunlog[hidden], #pw[hidden], #pwask[hidden] { display: none; }
+	#pw {
+		position: fixed; top: calc(6px + env(safe-area-inset-top, 0px)); right: calc(8px + env(safe-area-inset-right, 0px)); z-index: 5;
+		width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 1px solid rgba(255,255,255,.4);
+		background: rgba(150,20,20,.85); color: #fff; font: 22px/1 system-ui, sans-serif;
+	}
+	#pwask {
+		position: fixed; inset: 0; z-index: 7; display: flex; align-items: center; justify-content: center;
+		padding: 20px; background: rgba(0,0,0,.8);
+	}
+	#pwask > div { max-width: 460px; padding: 24px; border-radius: 18px; background: #222; color: #eee; font: 16px/1.45 system-ui, sans-serif; }
+	#pwtext { white-space: pre-line; margin-bottom: 20px; }
+	#pwask button { width: 100%; margin-top: 10px; padding: 14px; border: 0; border-radius: 12px; font: 700 17px system-ui, sans-serif; color: #fff; background: #555; }
+	#pwask #pwyes { background: #c62828; }
 </style>
 </head>
 <body>
@@ -139,6 +152,8 @@
 <div id="fs" title="Vollbild">⛶</div>
 <button id="sun" hidden>☀️ Sunshine starten</button>
 <pre id="sunlog" hidden></pre>
+<button id="pw" aria-label="PC ausschalten" hidden>⏻</button>
+<div id="pwask" hidden><div><div id="pwtext"></div><button id="pwno">Abbrechen</button><button id="pwyes">PC ausschalten</button></div></div>
 <script src="/look.js?v=__VERSION__"></script>
 <script>
 (() => {
@@ -460,6 +475,33 @@
 		}
 	});
 	document.addEventListener("touchmove", (e) => e.preventDefault(), { passive: false });
+
+	// ---------- PC ausschalten ----------
+	const $ = (id) => document.getElementById(id);
+	const powerUrl = `/power?t=${encodeURIComponent(token)}`;
+	const yesNo = (v, yes, no, unknown) => (v === true ? yes : v === false ? no : unknown);
+	const powerInfo = async () => (await fetch(powerUrl)).json();
+	powerInfo().then((i) => { $("pw").hidden = !i.available; }).catch(() => {});
+	$("pw").addEventListener("click", async () => {
+		let i = {};
+		try { i = await powerInfo(); } catch {}
+		$("pwtext").textContent = "PC wirklich ausschalten? Nicht Gespeichertes geht verloren.\n\nNach dem Einschalten:\n"
+			+ yesNo(i.autologin, "✅ Der PC meldet sich automatisch an.", "⚠️ Der PC bleibt am Anmeldebildschirm stehen. Deck und Sunshine gehen erst, wenn sich jemand am PC anmeldet!", "❓ Automatische Anmeldung: nicht feststellbar.")
+			+ "\n" + yesNo(i.sunshine, "✅ Sunshine startet automatisch.", "⚠️ Sunshine startet nicht automatisch.", "❓ Kein Sunshine-Dienst gefunden.");
+		$("pwyes").hidden = false;
+		$("pwno").textContent = "Abbrechen";
+		$("pwask").hidden = false;
+	});
+	$("pwno").addEventListener("click", () => { $("pwask").hidden = true; });
+	$("pwyes").addEventListener("click", async () => {
+		$("pwyes").hidden = true;
+		$("pwno").textContent = "Schließen";
+		$("pwtext").textContent = "PC wird ausgeschaltet …";
+		try {
+			const r = await (await fetch(powerUrl, { method: "POST" })).json();
+			if (!r.ok) $("pwtext").textContent = "Ausschalten hat nicht geklappt:\n" + (r.out || "unbekannter Fehler");
+		} catch { /* PC ist schon beim Herunterfahren */ }
+	});
 
 	// ---------- Sunshine starten ----------
 	const sun = document.getElementById("sun"), sunlog = document.getElementById("sunlog");

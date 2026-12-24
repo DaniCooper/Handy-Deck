@@ -12,6 +12,7 @@ const crypto = require("crypto");
 const qrcode = require("./lib/qrcode.js");
 const createNavi = require("./navi.js");
 const startSunshine = require("./lib/sunshine-start.js");
+const power = require("./lib/power.js");
 
 // Die eigentliche Konfiguration liegt außerhalb des Plugin-Ordners, damit sie ein
 // Update (Neuinstallation über „Aus Datei installieren“) übersteht.
@@ -691,6 +692,12 @@ const server = http.createServer(async (req, res) => {
 	}
 
 	// --- Starthilfe für Sunshine (nur mit Zugangscode) ---
+	if (url.pathname === "/power") {
+		if (!tokenOk(url)) return sendJson(res, 403, {});
+		if (req.method !== "POST") return sendJson(res, 200, await power.info());
+		log("PC wird über das Deck ausgeschaltet.");
+		return sendJson(res, 200, await power.off());
+	}
 	if (url.pathname === "/sunshine/status") {
 		if (!tokenOk(url)) return sendJson(res, 403, {});
 		return sendJson(res, 200, { down: await startSunshine.isDown() });

@@ -37,18 +37,23 @@ function listening() {
 	});
 }
 
-async function start() {
-	if (process.platform !== "linux") return "Nur unter Linux verfügbar.";
-	if (await listening()) return "Sunshine läuft bereits.";
-
-	const lines = [];
+// Name des Sunshine-Dienstes, oder undefined
+async function findUnit() {
 	const units = await run("systemctl", ["--user", "list-unit-files", "--no-legend", "--type=service"]);
 	const names = units.out
 		.split("\n")
 		.map((l) => l.trim().split(/\s+/))
 		.filter(([n, state]) => /sunshine/i.test(n || "") && !/@\.service$/.test(n) && state !== "masked")
 		.map(([n]) => n);
-	let unit = names.find((n) => n === "sunshine.service") || names[0];
+	return names.find((n) => n === "sunshine.service") || names[0];
+}
+
+async function start() {
+	if (process.platform !== "linux") return "Nur unter Linux verfügbar.";
+	if (await listening()) return "Sunshine läuft bereits.";
+
+	const lines = [];
+	let unit = await findUnit();
 
 	await run("pkill", ["-9", "-x", "sunshine"]); // hängende Reste beenden
 	if (unit) {
@@ -81,3 +86,5 @@ module.exports = () => (running ||= start().catch((e) => "Fehler: " + e.message)
 
 // Für die Taste auf dem Deck: true, wenn Sunshine hier startbar wäre, aber nicht läuft
 module.exports.isDown = async () => process.platform === "linux" && !(await listening());
+module.exports.run = run;
+module.exports.findUnit = findUnit;
