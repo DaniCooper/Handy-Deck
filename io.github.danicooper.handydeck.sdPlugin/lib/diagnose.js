@@ -8,6 +8,9 @@ module.exports = async function diagnose() {
 	if (process.platform !== "linux") return "Nur unter Linux verfügbar.";
 	const unit = await findUnit();
 	const steps = [
+		["AnyDesk-ID", "anydesk", ["--get-id"]],
+		["AnyDesk-Status", "anydesk", ["--get-status"]],
+		["AnyDesk-Prozesse (leer = läuft nicht)", "pgrep", ["-ax", "anydesk"]],
 		["Laufzeit und Last", "uptime", []],
 		["Sitzungen", "loginctl", ["list-sessions", "--no-pager"]],
 		["Was das Ausschalten blockiert", "systemd-inhibit", ["--list", "--no-pager"]],
