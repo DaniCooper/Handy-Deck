@@ -691,6 +691,10 @@ const server = http.createServer(async (req, res) => {
 	}
 
 	// --- Starthilfe für Sunshine (nur mit Zugangscode) ---
+	if (url.pathname === "/sunshine/status") {
+		if (!tokenOk(url)) return sendJson(res, 403, {});
+		return sendJson(res, 200, { down: await startSunshine.isDown() });
+	}
 	if (url.pathname === "/sunshine") {
 		const ok = tokenOk(url);
 		const text = ok ? await startSunshine() : "Falscher oder fehlender Zugangscode.";

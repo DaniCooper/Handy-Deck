@@ -106,6 +106,20 @@
 		border: 1px solid rgba(255,255,255,.15); background: rgba(0,0,0,.35); color: rgba(255,255,255,.6);
 		font-size: 16px; line-height: 28px; text-align: center;
 	}
+	/* Taste „Sunshine starten“: erscheint nur, solange Sunshine nicht läuft */
+	#sun {
+		position: fixed; left: 50%; transform: translateX(-50%); z-index: 5;
+		bottom: calc(env(safe-area-inset-bottom, 0px) + 22px); padding: 14px 24px;
+		border: 2px solid #fff; border-radius: 999px; background: #ffb300; color: #111;
+		font: 700 18px system-ui, sans-serif; white-space: nowrap; box-shadow: 0 4px 16px rgba(0,0,0,.6);
+	}
+	#sun:disabled { background: #999; }
+	#sunlog {
+		position: fixed; inset: 0; z-index: 6; margin: 0; overflow: auto; touch-action: pan-y;
+		padding: calc(20px + env(safe-area-inset-top, 0px)) 20px 40px; background: #111; color: #eee;
+		font: 13px/1.45 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere;
+	}
+	#sun[hidden], #sunlog[hidden] { display: none; }
 </style>
 </head>
 <body>
@@ -123,6 +137,8 @@
 <div id="bright"></div>
 <div id="status">Verbinde …</div>
 <div id="fs" title="Vollbild">⛶</div>
+<button id="sun" hidden>☀️ Sunshine starten</button>
+<pre id="sunlog" hidden></pre>
 <script src="/look.js?v=__VERSION__"></script>
 <script>
 (() => {
@@ -444,6 +460,35 @@
 		}
 	});
 	document.addEventListener("touchmove", (e) => e.preventDefault(), { passive: false });
+
+	// ---------- Sunshine starten ----------
+	const sun = document.getElementById("sun"), sunlog = document.getElementById("sunlog");
+	let sunBusy = false;
+	async function checkSunshine() {
+		if (sunBusy || document.visibilityState !== "visible") return;
+		try {
+			const r = await fetch(`/sunshine/status?t=${encodeURIComponent(token)}`);
+			if (r.ok && !sunBusy) sun.hidden = !(await r.json()).down;
+		} catch {}
+	}
+	sun.addEventListener("click", async () => {
+		sunBusy = true;
+		sun.disabled = true;
+		sun.textContent = "Sunshine startet …";
+		let text;
+		try { text = await (await fetch(`/sunshine?t=${encodeURIComponent(token)}`)).text(); }
+		catch { text = "Keine Antwort vom PC."; }
+		sunlog.textContent = text + "\n\n(Zum Schließen antippen)";
+		sunlog.hidden = false;
+		sun.disabled = false;
+		sun.textContent = "☀️ Sunshine starten";
+		sunBusy = false;
+		checkSunshine();
+	});
+	sunlog.addEventListener("click", () => { sunlog.hidden = true; });
+	sunlog.addEventListener("touchmove", (e) => e.stopPropagation(), { passive: true });
+	setInterval(checkSunshine, 15000);
+	checkSunshine();
 
 	keepAwake();
 	connect();

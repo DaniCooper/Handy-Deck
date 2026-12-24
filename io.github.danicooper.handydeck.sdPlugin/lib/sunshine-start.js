@@ -78,3 +78,6 @@ async function start() {
 // Mehrere gleichzeitige Aufrufe teilen sich einen Startversuch
 let running = null;
 module.exports = () => (running ||= start().catch((e) => "Fehler: " + e.message).finally(() => (running = null)));
+
+// Für die Taste auf dem Deck: true, wenn Sunshine hier startbar wäre, aber nicht läuft
+module.exports.isDown = async () => process.platform === "linux" && !(await listening());
