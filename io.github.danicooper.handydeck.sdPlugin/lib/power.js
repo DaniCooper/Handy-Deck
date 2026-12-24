@@ -61,7 +61,8 @@ async function info() {
 
 async function off() {
 	if (process.platform !== "linux") return { ok: false, out: "Nur unter Linux verfügbar." };
-	return run("systemctl", ["poweroff"]);
+	// Ohne --no-ask-password würde eine Passwortabfrage am PC-Bildschirm erscheinen, die hier niemand sieht
+	return run("systemctl", ["--no-ask-password", "poweroff"]);
 }
 
 module.exports = { info, off, autologin };

@@ -10,7 +10,7 @@ const SUNSHINE_PORT = 47989;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Führt ein Programm aus (aus einem Flatpak heraus auf dem Host) und wirft nie einen Fehler
-function run(cmd, args) {
+function run(cmd, args, timeout = 15000) {
 	if (fs.existsSync("/.flatpak-info")) {
 		args = ["--host", cmd, ...args];
 		cmd = "flatpak-spawn";
@@ -18,8 +18,8 @@ function run(cmd, args) {
 	const env = { ...process.env };
 	if (!env.XDG_RUNTIME_DIR && process.getuid) env.XDG_RUNTIME_DIR = `/run/user/${process.getuid()}`;
 	return new Promise((resolve) => {
-		execFile(cmd, args, { encoding: "utf8", timeout: 15000, env }, (err, stdout, stderr) => {
-			resolve({ ok: !err, out: `${stdout || ""}${stderr || ""}`.trim() || (err ? err.message : "") });
+		execFile(cmd, args, { encoding: "utf8", timeout, env }, (err, stdout, stderr) => {
+			resolve({ ok: !err, out: `${stdout || ""}${stderr || ""}`.trim() || (err ? (err.killed ? `Keine Antwort nach ${timeout / 1000} Sekunden.` : err.message) : "") });
 		});
 	});
 }
