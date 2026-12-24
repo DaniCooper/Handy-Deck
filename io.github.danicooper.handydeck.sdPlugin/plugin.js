@@ -11,6 +11,7 @@ const os = require("os");
 const crypto = require("crypto");
 const qrcode = require("./lib/qrcode.js");
 const createNavi = require("./navi.js");
+const startSunshine = require("./lib/sunshine-start.js");
 
 // Die eigentliche Konfiguration liegt außerhalb des Plugin-Ordners, damit sie ein
 // Update (Neuinstallation über „Aus Datei installieren“) übersteht.
@@ -687,6 +688,14 @@ const server = http.createServer(async (req, res) => {
 		res.writeHead(200);
 		res.end();
 		return shutdownForHandover();
+	}
+
+	// --- Starthilfe für Sunshine (nur mit Zugangscode) ---
+	if (url.pathname === "/sunshine") {
+		const ok = tokenOk(url);
+		const text = ok ? await startSunshine() : "Falscher oder fehlender Zugangscode.";
+		res.writeHead(ok ? 200 : 403, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+		return res.end(text);
 	}
 
 	// --- Handy-Oberfläche ---
